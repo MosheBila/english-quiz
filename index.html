@@ -165,6 +165,27 @@ body {
 .next-wrap { display: none; margin-top: 10px; }
 .next-wrap.show { display: block; }
 
+/* ── NAME SCREEN ── */
+.name-input-wrap { position: relative; margin: 20px 0; }
+.name-input {
+  width: 100%;
+  border: 3px solid #d8b4fe;
+  border-radius: 16px;
+  padding: 14px 18px;
+  font-size: 1.4em;
+  font-weight: 700;
+  color: #374151;
+  text-align: center;
+  letter-spacing: 2px;
+  outline: none;
+  transition: border-color .2s;
+  font-family: inherit;
+  direction: ltr;
+}
+.name-input:focus { border-color: #7c3aed; }
+.name-input.invalid { border-color: #ef4444; background: #fff1f1; }
+.name-error { color: #ef4444; font-size: .9em; font-weight: 700; margin-top: 6px; min-height: 20px; }
+
 /* ── RESULTS ── */
 .trophy-big { font-size: 100px; display: block; margin-bottom: 10px; animation: bounce 1.2s infinite; }
 @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-16px)} }
@@ -203,11 +224,24 @@ body {
 
 <div class="fx-layer" id="fx"></div>
 
+<!-- ════ NAME ════ -->
+<div class="screen active" id="s-name">
+  <span class="big-emoji">👋</span>
+  <div class="app-title">שלום!</div>
+  <div class="app-sub">What is your name?</div>
+  <div class="name-input-wrap">
+    <input class="name-input" id="nameInput" type="text" placeholder="Your name..." maxlength="20"
+      oninput="onNameInput()" onkeydown="if(event.key==='Enter') submitName()" autocomplete="off" />
+    <div class="name-error" id="nameError"></div>
+  </div>
+  <button class="btn" id="nameContinueBtn" onclick="submitName()" disabled>המשך ➡️</button>
+</div>
+
 <!-- ════ WELCOME ════ -->
-<div class="screen active" id="s-welcome">
+<div class="screen" id="s-welcome">
   <span class="big-emoji">🌟</span>
   <div class="app-title">לומדים אנגלית!</div>
-  <div class="app-sub">חידון מילים – כמה טוב אתה יודע?</div>
+  <div class="app-sub" id="welcomeSub">חידון מילים – כמה טוב אתה יודע?</div>
   <button class="btn" onclick="goSetup()">בואו נתחיל! 🚀</button>
 </div>
 
@@ -246,7 +280,7 @@ body {
 <!-- ════ RESULTS ════ -->
 <div class="screen" id="s-results">
   <span class="trophy-big" id="trophyEm">🏆</span>
-  <div class="app-title" style="font-size:2em">כל הכבוד!</div>
+  <div class="app-title" style="font-size:2em" id="resultsTitle">כל הכבוד!</div>
   <div class="pct-score" id="pctScore"></div>
   <div class="pts-label" id="ptsLabel"></div>
   <div class="grade-msg" id="gradeMsg"></div>
@@ -323,7 +357,49 @@ const WORDS = [
   {h:'לכתוב',       e:'write'},
 ];
 
+let playerName = '';
 let chosen = null, quiz = [], idx = 0, score = 0, maxScore = 0, tries = 0, answered = false;
+
+/* ── NAME SCREEN ── */
+function onNameInput() {
+  const inp = document.getElementById('nameInput');
+  const err = document.getElementById('nameError');
+  const btn = document.getElementById('nameContinueBtn');
+  const val = inp.value;
+
+  // Allow only English letters and spaces
+  const hasInvalid = /[^a-zA-Z\s]/.test(val);
+  const hasHebrew  = /[֐-׿]/.test(val);
+  const trimmed    = val.trim();
+
+  if (hasHebrew) {
+    inp.classList.add('invalid');
+    err.textContent = '❌ Please use English letters only!';
+    btn.disabled = true;
+  } else if (hasInvalid) {
+    inp.classList.add('invalid');
+    err.textContent = '❌ Only letters A-Z are allowed';
+    btn.disabled = true;
+  } else if (trimmed.length < 2) {
+    inp.classList.remove('invalid');
+    err.textContent = trimmed.length > 0 ? 'Name must be at least 2 letters' : '';
+    btn.disabled = true;
+  } else {
+    inp.classList.remove('invalid');
+    err.textContent = '';
+    btn.disabled = false;
+  }
+}
+
+function submitName() {
+  const inp  = document.getElementById('nameInput');
+  const name = inp.value.trim();
+  if (!name || name.length < 2 || /[^a-zA-Z\s]/.test(name)) return;
+
+  playerName = name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+  document.getElementById('welcomeSub').textContent = `!Hello ${playerName} 👋 כמה מילים אתה יודע?`;
+  show('s-welcome');
+}
 
 /* ── SETUP ── */
 function goSetup() {
@@ -450,6 +526,7 @@ function showResults() {
   else                { em='💪'; msg='ממשיכים לתרגל – בפעם הבאה יהיה טוב יותר!'; style='background:#fee2e2;color:#991b1b'; }
 
   document.getElementById('trophyEm').textContent = em;
+  document.getElementById('resultsTitle').textContent = `כל הכבוד, ${playerName}! 🎉`;
   const gm = document.getElementById('gradeMsg');
   gm.textContent = msg; gm.style.cssText = style;
 
@@ -461,6 +538,10 @@ function restart() {
   document.getElementById('btnStart').disabled = true;
   show('s-welcome');
 }
+
+window.addEventListener('load', () => {
+  document.getElementById('nameInput').focus();
+});
 
 /* ── UTILS ── */
 function show(id) {
