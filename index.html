@@ -83,7 +83,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   margin-bottom: 10px;
+  flex-wrap: wrap;
 }
 .score-pill {
   background: linear-gradient(135deg, #fbbf24, #f59e0b);
@@ -92,6 +94,15 @@ body {
   font-weight: 900;
   color: #78350f;
   font-size: 1.05em;
+}
+.player-name-pill {
+  background: linear-gradient(135deg, #a855f7, #7c3aed);
+  border-radius: 20px;
+  padding: 6px 16px;
+  font-weight: 900;
+  color: white;
+  font-size: 1em;
+  letter-spacing: 1px;
 }
 .prog-text { font-size: .9em; color: #9ca3af; font-weight: 700; }
 
@@ -259,6 +270,7 @@ body {
 <div class="screen" id="s-quiz">
   <div class="top-bar">
     <div class="score-pill">⭐ <span id="scoreDisp">0</span> נקודות</div>
+    <div class="player-name-pill" id="playerNamePill"></div>
     <div class="prog-text" id="progText"></div>
   </div>
   <div class="prog-bar-wrap"><div class="prog-bar" id="progBar"></div></div>
@@ -429,6 +441,7 @@ function startQuiz() {
   const cnt = chosen === 'all' ? WORDS.length : chosen;
   quiz     = shuffle([...WORDS]).slice(0, cnt);
   idx      = 0; score = 0; maxScore = 0;
+  document.getElementById('playerNamePill').textContent = '👤 ' + playerName;
   show('s-quiz');
   loadWord();
 }
