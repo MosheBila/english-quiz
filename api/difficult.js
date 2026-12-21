@@ -1,4 +1,4 @@
-const { sql } = require('@vercel/postgres');
+const sql = require('./_db');
 
 async function ensureTable() {
   await sql`
@@ -23,12 +23,10 @@ module.exports = async (req, res) => {
   try {
     await ensureTable();
 
-    // GET – return difficult words for a user
     if (req.method === 'GET') {
       const username = req.query.username;
       if (!username) return res.status(400).json({ error: 'Missing username' });
-
-      const { rows } = await sql`
+      const rows = await sql`
         SELECT hebrew, english, success_streak
         FROM difficult_words
         WHERE LOWER(username) = LOWER(${username.trim()})
@@ -37,15 +35,11 @@ module.exports = async (req, res) => {
       return res.status(200).json(rows);
     }
 
-    // POST – batch update after a quiz round
-    // body: { username, failed: [{hebrew,english}], succeeded: [{hebrew,english}] }
     if (req.method === 'POST') {
       const { username, failed = [], succeeded = [] } = req.body;
       if (!username) return res.status(400).json({ error: 'Missing username' });
-
       const user = username.trim();
 
-      // Words the player failed: upsert, reset streak
       for (const w of failed) {
         await sql`
           INSERT INTO difficult_words (username, hebrew, english, success_streak, updated_at)
@@ -55,7 +49,6 @@ module.exports = async (req, res) => {
         `;
       }
 
-      // Words the player succeeded (from difficult list): increment streak
       for (const w of succeeded) {
         await sql`
           UPDATE difficult_words
@@ -65,7 +58,6 @@ module.exports = async (req, res) => {
         `;
       }
 
-      // Remove words where streak reached 2
       await sql`
         DELETE FROM difficult_words
         WHERE LOWER(username) = LOWER(${user})
@@ -76,9 +68,8 @@ module.exports = async (req, res) => {
     }
 
     return res.status(405).json({ error: 'Method not allowed' });
-
   } catch (err) {
     console.error(err);
-    return res.status(500).json({ error: 'DB error', detail: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
