@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌟 לומדים אנגלית!</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Arial Rounded MT Bold', Arial, sans-serif;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #a855f7 0%, #ec4899 50%, #f97316 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-x: hidden;
+}
+
+.screen {
+  display: none;
+  background: white;
+  border-radius: 32px;
+  padding: 36px 28px;
+  max-width: 540px;
+  width: 100%;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.35);
+  text-align: center;
+  position: relative;
+}
+.screen.active { display: block; }
+
+/* ── WELCOME ── */
+.big-emoji { font-size: 90px; display: block; margin-bottom: 8px; }
+.app-title  { font-size: 2.4em; font-weight: 900; color: #7c3aed; margin-bottom: 6px; }
+.app-sub    { font-size: 1.1em; color: #6b7280; margin-bottom: 28px; }
+
+/* ── SETUP ── */
+.setup-title { font-size: 1.6em; font-weight: 900; color: #374151; margin-bottom: 20px; }
+
+.num-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+.num-btn {
+  width: 62px; height: 62px;
+  border-radius: 50%;
+  border: 3px solid #d8b4fe;
+  background: #f5f3ff;
+  font-size: 1.3em;
+  font-weight: 900;
+  color: #7c3aed;
+  cursor: pointer;
+  transition: all .2s;
+}
+.num-btn:hover, .num-btn.sel {
+  background: #7c3aed; border-color: #7c3aed; color: white; transform: scale(1.1);
+}
+
+.all-btn {
+  width: 100%;
+  border-radius: 20px;
+  border: 3px solid #fbbf24;
+  background: #fffbeb;
+  padding: 14px;
+  font-size: 1.25em;
+  font-weight: 900;
+  color: #d97706;
+  cursor: pointer;
+  transition: all .2s;
+  margin-bottom: 20px;
+}
+.all-btn:hover, .all-btn.sel {
+  background: #d97706; border-color: #d97706; color: white;
+}
+
+/* ── QUIZ ── */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.score-pill {
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  border-radius: 20px;
+  padding: 6px 16px;
+  font-weight: 900;
+  color: #78350f;
+  font-size: 1.05em;
+}
+.prog-text { font-size: .9em; color: #9ca3af; font-weight: 700; }
+
+.prog-bar-wrap {
+  background: #f3f4f6;
+  border-radius: 10px;
+  height: 14px;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+.prog-bar {
+  background: linear-gradient(90deg, #7c3aed, #a855f7);
+  height: 100%;
+  border-radius: 10px;
+  transition: width .5s ease;
+}
+
+.word-card {
+  background: linear-gradient(135deg, #7c3aed, #a855f7);
+  border-radius: 20px;
+  padding: 24px 20px;
+  margin-bottom: 14px;
+  color: white;
+}
+.word-hint  { font-size: .85em; opacity: .8; margin-bottom: 4px; }
+.word-main  { font-size: 2.4em; font-weight: 900; letter-spacing: 2px; }
+
+.hearts { font-size: 1.6em; margin-bottom: 14px; letter-spacing: 6px; }
+
+.options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.opt {
+  background: #f9fafb;
+  border: 3px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 14px 8px;
+  font-size: 1.05em;
+  font-weight: 700;
+  color: #374151;
+  cursor: pointer;
+  transition: all .18s;
+  min-height: 58px;
+}
+.opt:hover:not(:disabled) {
+  background: #ede9fe; border-color: #7c3aed; transform: scale(1.04);
+}
+.opt.correct { background: #d1fae5; border-color: #10b981; color: #065f46; animation: pulse .4s ease; }
+.opt.wrong   { background: #fee2e2; border-color: #ef4444; color: #991b1b; animation: shake .35s ease; }
+.opt:disabled { cursor: default; }
+
+@keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
+
+.feedback {
+  border-radius: 14px;
+  padding: 14px;
+  font-size: 1.15em;
+  font-weight: 900;
+  display: none;
+  margin-bottom: 10px;
+}
+.feedback.show { display: block; }
+.feedback.ok   { background: #d1fae5; color: #065f46; }
+.feedback.bad  { background: #fee2e2; color: #991b1b; }
+.feedback.info { background: #fef3c7; color: #92400e; }
+
+.next-wrap { display: none; margin-top: 10px; }
+.next-wrap.show { display: block; }
+
+/* ── RESULTS ── */
+.trophy-big { font-size: 100px; display: block; margin-bottom: 10px; animation: bounce 1.2s infinite; }
+@keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-16px)} }
+
+.pct-score { font-size: 4.2em; font-weight: 900; color: #7c3aed; }
+.pts-label { font-size: 1.05em; color: #9ca3af; margin-bottom: 16px; }
+.grade-msg { font-size: 1.3em; font-weight: 900; border-radius: 16px; padding: 14px; margin-bottom: 24px; }
+
+/* ── shared buttons ── */
+.btn {
+  display: inline-block;
+  background: linear-gradient(135deg, #7c3aed, #a855f7);
+  color: white;
+  border: none;
+  border-radius: 20px;
+  padding: 14px 38px;
+  font-size: 1.15em;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(124,58,237,.4);
+  transition: all .2s;
+}
+.btn:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(124,58,237,.5); }
+.btn:active { transform: translateY(0); }
+
+/* ── floating stars ── */
+.fx-layer { position: fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:999; }
+.fstar { position:absolute; font-size:2em; animation: floatUp 1.4s ease-out forwards; }
+@keyframes floatUp { 0%{opacity:1;transform:translateY(0) scale(1)} 100%{opacity:0;transform:translateY(-180px) scale(1.4)} }
+
+.confetti { position:fixed; width:9px; height:9px; border-radius:2px; animation: fall linear forwards; }
+@keyframes fall { 0%{transform:translateY(-10px) rotate(0)} 100%{transform:translateY(105vh) rotate(720deg); opacity:0} }
+</style>
+</head>
+<body>
+
+<div class="fx-layer" id="fx"></div>
+
+<!-- ════ WELCOME ════ -->
+<div class="screen active" id="s-welcome">
+  <span class="big-emoji">🌟</span>
+  <div class="app-title">לומדים אנגלית!</div>
+  <div class="app-sub">חידון מילים – כמה טוב אתה יודע?</div>
+  <button class="btn" onclick="goSetup()">בואו נתחיל! 🚀</button>
+</div>
+
+<!-- ════ SETUP ════ -->
+<div class="screen" id="s-setup">
+  <span class="big-emoji" style="font-size:60px">🎯</span>
+  <div class="setup-title">כמה מילים תרצה לתרגל?</div>
+  <div class="num-grid" id="numGrid"></div>
+  <div style="color:#9ca3af;margin-bottom:12px">— או —</div>
+  <button class="all-btn" id="btnAll" onclick="pickCount('all')">הכל! כל המילים 🎲</button>
+  <button class="btn" id="btnStart" onclick="startQuiz()" disabled>התחל מבחן! 🎮</button>
+</div>
+
+<!-- ════ QUIZ ════ -->
+<div class="screen" id="s-quiz">
+  <div class="top-bar">
+    <div class="score-pill">⭐ <span id="scoreDisp">0</span> נקודות</div>
+    <div class="prog-text" id="progText"></div>
+  </div>
+  <div class="prog-bar-wrap"><div class="prog-bar" id="progBar"></div></div>
+
+  <div class="word-card">
+    <div class="word-hint">מה הפירוש באנגלית של:</div>
+    <div class="word-main" id="wordDisplay">...</div>
+  </div>
+
+  <div class="hearts" id="hearts"></div>
+
+  <div class="options-grid" id="optGrid"></div>
+  <div class="feedback" id="feedback"></div>
+  <div class="next-wrap" id="nextWrap">
+    <button class="btn" onclick="nextWord()">המילה הבאה ➡️</button>
+  </div>
+</div>
+
+<!-- ════ RESULTS ════ -->
+<div class="screen" id="s-results">
+  <span class="trophy-big" id="trophyEm">🏆</span>
+  <div class="app-title" style="font-size:2em">כל הכבוד!</div>
+  <div class="pct-score" id="pctScore"></div>
+  <div class="pts-label" id="ptsLabel"></div>
+  <div class="grade-msg" id="gradeMsg"></div>
+  <button class="btn" onclick="restart()">שחק שוב! 🔄</button>
+</div>
+
+<script>
+const WORDS = [
+  // בית ספר
+  {h:'אמנות',       e:'art'},
+  {h:'לוח',         e:'board'},
+  {h:'כיתה',        e:'class'},
+  {h:'מחשב',        e:'computer'},
+  {h:'מחק',         e:'eraser'},
+  {h:'שכבה',        e:'grade'},
+  {h:'שיעור',       e:'lesson'},
+  {h:'מוזיקה',      e:'music'},
+  {h:'מחברת',       e:'notebook'},
+  {h:'נייר',        e:'paper'},
+  {h:'עט',          e:'pen'},
+  {h:'תלמידים',     e:'pupils'},
+  {h:'בית ספר',     e:'school'},
+  {h:'מורה',        e:'teacher'},
+  // אנשים ומקומות
+  {h:'כתובת',       e:'address'},
+  {h:'אח',          e:'brother'},
+  {h:'משפחה',       e:'family'},
+  {h:'חבר / חברה',  e:'friend'},
+  {h:'בית',         e:'house'},
+  {h:'אמא',         e:'mother'},
+  {h:'שם',          e:'name'},
+  {h:'מספר טלפון',  e:'phone number'},
+  {h:'אחות',        e:'sister'},
+  {h:'רחוב',        e:'street'},
+  {h:'עיירה',       e:'town'},
+  // אוכל ובעלי חיים
+  {h:'חתול',        e:'cat'},
+  {h:'כלב',         e:'dog'},
+  {h:'דג',          e:'fish'},
+  {h:'אוכל',        e:'food'},
+  {h:'ארוחת צהריים',e:'lunch'},
+  {h:'פסטה',        e:'pasta'},
+  {h:'חיית מחמד',   e:'pet'},
+  {h:'פיצה',        e:'pizza'},
+  // מילים יומיומיות
+  {h:'יום',         e:'day'},
+  {h:'אהוב',        e:'favorite'},
+  {h:'לעוף',        e:'fly'},
+  {h:'שמח',         e:'happy'},
+  {h:'לגור',        e:'live'},
+  {h:'להיפגש',      e:'meet'},
+  {h:'חדש',         e:'new'},
+  {h:'נחמד',        e:'nice'},
+  {h:'ישן / מבוגר', e:'old'},
+  {h:'בבקשה',       e:'please'},
+  {h:'לראות',       e:'see'},
+  {h:'ספורט',       e:'sport'},
+  {h:'לדבר',        e:'talk'},
+  {h:'טניס',        e:'tennis'},
+  {h:'תודה',        e:'thanks'},
+  {h:'לרצות',       e:'want'},
+  {h:'שבוע',        e:'week'},
+  // נוספות
+  {h:'מתמטיקה',     e:'math'},
+  {h:'אני',         e:'me'},
+  {h:'צריך',        e:'need'},
+  {h:'עיפרון',      e:'pencil'},
+  {h:'ציפור',       e:'bird'},
+  {h:'ספר',         e:'book'},
+  {h:'כיסא',        e:'chair'},
+  {h:'אנגלית',      e:'English'},
+  {h:'שיעורי בית',  e:'homework'},
+  {h:'ללמוד',       e:'learn'},
+  {h:'לכתוב',       e:'write'},
+];
+
+let chosen = null, quiz = [], idx = 0, score = 0, maxScore = 0, tries = 0, answered = false;
+
+/* ── SETUP ── */
+function goSetup() {
+  show('s-setup');
+  const grid = document.getElementById('numGrid');
+  grid.innerHTML = '';
+  [5,10,15,20,25,30].forEach(n => {
+    if (n > WORDS.length) return;
+    const b = document.createElement('button');
+    b.className = 'num-btn';
+    b.textContent = n;
+    b.onclick = () => pickCount(n);
+    grid.appendChild(b);
+  });
+}
+
+function pickCount(v) {
+  chosen = v;
+  document.querySelectorAll('.num-btn').forEach(b => b.classList.toggle('sel', +b.textContent === v));
+  document.getElementById('btnAll').classList.toggle('sel', v === 'all');
+  document.getElementById('btnStart').disabled = false;
+}
+
+/* ── QUIZ ── */
+function startQuiz() {
+  if (chosen === null) return;
+  const cnt = chosen === 'all' ? WORDS.length : chosen;
+  quiz     = shuffle([...WORDS]).slice(0, cnt);
+  idx      = 0; score = 0; maxScore = 0;
+  show('s-quiz');
+  loadWord();
+}
+
+function loadWord() {
+  if (idx >= quiz.length) { showResults(); return; }
+
+  const w = quiz[idx];
+  tries    = 0; answered = false;
+  maxScore += 3;
+
+  document.getElementById('progBar').style.width = (idx / quiz.length * 100) + '%';
+  document.getElementById('progText').textContent = `${idx+1} / ${quiz.length}`;
+  document.getElementById('scoreDisp').textContent = score;
+  document.getElementById('wordDisplay').textContent = w.h;
+  setHearts(2);
+
+  const fb = document.getElementById('feedback');
+  fb.className = 'feedback'; fb.textContent = '';
+  document.getElementById('nextWrap').classList.remove('show');
+
+  const opts = genOpts(w);
+  const grid = document.getElementById('optGrid');
+  grid.innerHTML = '';
+  opts.forEach(o => {
+    const b = document.createElement('button');
+    b.className = 'opt'; b.textContent = o;
+    b.onclick = () => check(o, b);
+    grid.appendChild(b);
+  });
+}
+
+function genOpts(word) {
+  const pool = shuffle(WORDS.filter(w => w.e !== word.e)).map(w => w.e);
+  return shuffle([word.e, ...pool.slice(0,3)]);
+}
+
+function check(ans, btn) {
+  if (answered) return;
+  const w = quiz[idx];
+  const allBtns = document.querySelectorAll('.opt');
+
+  if (ans === w.e) {
+    btn.classList.add('correct');
+    answered = true;
+    allBtns.forEach(b => b.disabled = true);
+    const pts = tries === 0 ? 3 : 1;
+    score += pts;
+    document.getElementById('scoreDisp').textContent = score;
+    showFb(tries === 0
+      ? `🌟 מעולה! בפעם הראשונה! +3 נקודות`
+      : `✅ כל הכבוד! ניסיון שני! +1 נקודה`, 'ok');
+    spawnStars(tries === 0 ? 6 : 2);
+    document.getElementById('nextWrap').classList.add('show');
+  } else {
+    btn.classList.add('wrong');
+    btn.disabled = true;
+    tries++;
+    if (tries >= 2) {
+      answered = true;
+      allBtns.forEach(b => b.disabled = true);
+      allBtns.forEach(b => { if (b.textContent === w.e) b.classList.add('correct'); });
+      showFb(`😔 לא נורא! התשובה הנכונה: ${w.e}`, 'info');
+      document.getElementById('nextWrap').classList.add('show');
+    } else {
+      setHearts(1);
+      showFb('😮 לא נכון! יש לך עוד הזדמנות אחת!', 'bad');
+    }
+  }
+}
+
+function nextWord() { idx++; loadWord(); }
+
+function setHearts(n) {
+  const full='❤️', empty='🖤';
+  document.getElementById('hearts').textContent = (full.repeat(n) + empty.repeat(2-n));
+}
+
+function showFb(msg, cls) {
+  const el = document.getElementById('feedback');
+  el.textContent = msg; el.className = `feedback ${cls} show`;
+}
+
+/* ── RESULTS ── */
+function showResults() {
+  show('s-results');
+  const pct = Math.round(score / maxScore * 100);
+  document.getElementById('pctScore').textContent = pct + '%';
+  document.getElementById('ptsLabel').textContent = `${score} נקודות מתוך ${maxScore} אפשריים`;
+
+  let em, msg, style;
+  if (pct >= 90) { em='🏆'; msg='מדהים! אתה אלוף! 🌟🌟🌟';    style='background:#d1fae5;color:#065f46'; }
+  else if (pct >= 70) { em='🥇'; msg='כל הכבוד! עבודה מצוינת! 👏'; style='background:#fef3c7;color:#92400e'; }
+  else if (pct >= 50) { em='🥈'; msg='לא רע! כדאי לתרגל עוד קצת 💪'; style='background:#dbeafe;color:#1e40af'; }
+  else                { em='💪'; msg='ממשיכים לתרגל – בפעם הבאה יהיה טוב יותר!'; style='background:#fee2e2;color:#991b1b'; }
+
+  document.getElementById('trophyEm').textContent = em;
+  const gm = document.getElementById('gradeMsg');
+  gm.textContent = msg; gm.style.cssText = style;
+
+  if (pct >= 50) launchConfetti(pct);
+}
+
+function restart() {
+  chosen = null;
+  document.getElementById('btnStart').disabled = true;
+  show('s-welcome');
+}
+
+/* ── UTILS ── */
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function shuffle(a) {
+  for (let i=a.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+function spawnStars(n) {
+  const layer = document.getElementById('fx');
+  const em = ['⭐','🌟','✨','💫','🎉','🎊'];
+  for (let i=0; i<n; i++) {
+    setTimeout(() => {
+      const s = document.createElement('div');
+      s.className = 'fstar';
+      s.textContent = em[Math.floor(Math.random()*em.length)];
+      s.style.left = (20+Math.random()*60) + 'vw';
+      s.style.top  = (30+Math.random()*40) + 'vh';
+      layer.appendChild(s);
+      setTimeout(() => s.remove(), 1500);
+    }, i*120);
+  }
+}
+
+function launchConfetti(pct) {
+  const cols = ['#a855f7','#ec4899','#f97316','#fbbf24','#10b981','#06b6d4'];
+  const n = pct>=90 ? 70 : 35;
+  for (let i=0; i<n; i++) {
+    setTimeout(() => {
+      const p = document.createElement('div');
+      p.className = 'confetti';
+      p.style.left = Math.random()*100 + 'vw';
+      p.style.background = cols[Math.floor(Math.random()*cols.length)];
+      p.style.animationDuration = (1.5+Math.random()*2) + 's';
+      p.style.borderRadius = Math.random()>.5 ? '50%' : '2px';
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), 3500);
+    }, i*40);
+  }
+}
+</script>
+</body>
+</html>
