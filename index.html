@@ -615,7 +615,7 @@ function showFb(msg, cls) {
 }
 
 /* ── RESULTS ── */
-function showResults() {
+async function showResults() {
   show('s-results');
   const pct = Math.round(score / maxScore * 100);
   document.getElementById('pctScore').textContent = pct + '%';
