@@ -437,6 +437,7 @@ let chosen = null, quiz = [], idx = 0, score = 0, maxScore = 0, tries = 0, answe
 let difficultWords = [];   // [{hebrew, english, success_streak}] from DB
 let difficultSet  = new Set();
 let wordPerf      = [];    // per-word performance this round
+let nextTimer     = null;  // auto-advance to the next word
 
 /* ── NAME SCREEN ── */
 function onNameInput() {
@@ -583,7 +584,7 @@ function check(ans, btn) {
       ? `🌟 מעולה! בפעם הראשונה! +3 נקודות`
       : `✅ כל הכבוד! ניסיון שני! +1 נקודה`, 'ok');
     spawnStars(tries === 0 ? 6 : 2);
-    document.getElementById('nextWrap').classList.add('show');
+    scheduleNext(1000);
   } else {
     btn.classList.add('wrong');
     btn.disabled = true;
@@ -594,7 +595,7 @@ function check(ans, btn) {
       allBtns.forEach(b => { if (b.textContent === w.e) b.classList.add('correct'); });
       wordPerf.push({ hebrew: w.h, english: w.e, diff: w.diff, succeeded: false });
       showFb(`😔 לא נורא! התשובה הנכונה: ${w.e}`, 'info');
-      document.getElementById('nextWrap').classList.add('show');
+      scheduleNext(2000);
     } else {
       setHearts(1);
       showFb('😮 לא נכון! יש לך עוד הזדמנות אחת!', 'bad');
@@ -602,7 +603,13 @@ function check(ans, btn) {
   }
 }
 
-function nextWord() { idx++; loadWord(); }
+// The button stays available for skipping the wait
+function scheduleNext(ms) {
+  document.getElementById('nextWrap').classList.add('show');
+  nextTimer = setTimeout(nextWord, ms);
+}
+
+function nextWord() { clearTimeout(nextTimer); idx++; loadWord(); }
 
 function setHearts(n) {
   const full='❤️', empty='🖤';
