@@ -148,3 +148,80 @@ test('the sentence game', { skip: !chromium && 'Playwright is not installed' }, 
 
   assert.deepStrictEqual(errors, []);
 });
+
+// A page on the first sentence, with a fake speech engine that records what it was asked
+async function sentencePage(t, speech) {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(speech => {
+    if (!speech) { delete window.speechSynthesis; delete Window.prototype.speechSynthesis; return; }
+    window.said = [];
+    window.cancels = 0;
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [], speak: u => said.push(u), cancel: () => cancels++,
+    } });
+  }, speech);
+  await page.route('**/*', route => {
+    const { pathname } = new URL(route.request().url());
+    return route.fulfill({ path: path.join(ROOT, pathname === '/' ? 'index.html' : pathname) });
+  });
+  await page.clock.install();
+  await page.goto('http://app.test/');
+  await page.locator('#nameInput').pressSequentially('Dan');
+  await page.click('#nameContinueBtn');
+  await page.click('#cardSentences');
+  await page.click('.sg-num >> nth=0');
+  await page.click('#sgStart');
+  return { page, errors };
+}
+
+const failTwice = page => page.evaluate(() => {
+  for (let n = 0; n < 2; n++) {
+    while (document.querySelector('#sgAnswer .tile')) document.querySelector('#sgAnswer .tile').click();
+    for (const word of sgWords(sg.list[sg.idx].en).reverse()) {
+      [...document.querySelectorAll('#sgBank .tile:not(.used)')].find(b => b.textContent === word).click();
+    }
+  }
+});
+
+test('listening to the sentence', { skip: !chromium && 'Playwright is not installed' }, async t => {
+  const { page, errors } = await sentencePage(t, true);
+  await page.click('#sgPlay');
+  await page.click('#sgSlow');
+  const said = await page.evaluate(() => said.map(u => [u.text === sg.list[sg.idx].en, u.lang, u.rate]));
+  assert.deepStrictEqual(said, [[true, 'en-US', 0.9], [true, 'en-US', 0.5]]);
+
+  // After two mistakes the sentence is read, and the advance waits for the reading to end
+  await failTwice(page);
+  assert.strictEqual(await page.evaluate(() => said.length), 3);
+  await page.clock.runFor(2500);
+  assert.strictEqual(await page.textContent('#sgProgress'), '1 / 5');
+  await page.evaluate(() => said[2].onend());
+  assert.strictEqual(await page.textContent('#sgProgress'), '2 / 5');
+
+  // A browser that never reports the end still moves on
+  await failTwice(page);
+  await page.clock.runFor(6100);
+  assert.strictEqual(await page.textContent('#sgProgress'), '3 / 5');
+
+  // Leaving stops the reading
+  await page.click('#sgPlay');
+  const before = await page.evaluate(() => cancels);
+  await page.click('#s-sentence .back-btn');
+  assert.ok(await page.evaluate(() => cancels) > before);
+  assert.deepStrictEqual(errors, []);
+});
+
+test('a browser without speech', { skip: !chromium && 'Playwright is not installed' }, async t => {
+  const { page, errors } = await sentencePage(t, false);
+  assert.ok(await page.isHidden('#sgAudio'));
+  assert.ok(await page.isVisible('#sgNoAudio'));
+  await failTwice(page);
+  await page.clock.runFor(2100);
+  assert.strictEqual(await page.textContent('#sgProgress'), '2 / 5');
+  assert.deepStrictEqual(errors, []);
+});

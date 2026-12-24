@@ -4,9 +4,37 @@ const sg = {
   tiles: [],    // shuffled words: [{id, text}]
   placed: [],   // tile ids, in the order the player chose them
   done: false,  // the current sentence is finished
-  timer: null,
+  timer: null,     // auto-advance
+  giveUp: null,    // advance even if the browser never reports the end of speech
+  speaking: null,  // the utterance being read now
+  waiting: false,  // the delay has passed, waiting for the reading to end
 };
 const sgEl = id => document.getElementById(id);
+
+/* ── AUDIO ── */
+const sgCanSpeak = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+
+function sgSpeak(rate) {
+  if (!sgCanSpeak()) return;
+  sgSilence();
+  const u = new SpeechSynthesisUtterance(sg.list[sg.idx].en);
+  u.lang = 'en-US';
+  const voice = speechSynthesis.getVoices().find(v => v.lang.replace('_', '-') === 'en-US');
+  if (voice) u.voice = voice;
+  u.rate = rate;
+  u.onend = u.onerror = () => {
+    if (sg.speaking !== u) return;   // an older reading that was cancelled
+    sg.speaking = null;
+    if (sg.waiting) sgNext();
+  };
+  sg.speaking = u;
+  speechSynthesis.speak(u);
+}
+
+function sgSilence() {
+  sg.speaking = null;
+  if (sgCanSpeak()) speechSynthesis.cancel();
+}
 
 // The capital letter and the punctuation would give the order away
 const KEEP_CAPITAL = ['I', 'English'];
@@ -33,12 +61,19 @@ function sgStart() {
   sg.list = shuffle([...SENTENCES]).slice(0, sg.count);
   sg.idx = 0;
   sg.score = 0;
+  sgEl('sgAudio').hidden = !sgCanSpeak();
+  sgEl('sgNoAudio').hidden = sgCanSpeak();
   show('s-sentence');
   sgLoad();
 }
 
-// Stop a pending auto-advance
-function sgLeave() { clearTimeout(sg.timer); }
+// Stop a pending auto-advance and any reading
+function sgLeave() {
+  clearTimeout(sg.timer);
+  clearTimeout(sg.giveUp);
+  sg.waiting = false;
+  sgSilence();
+}
 
 function sgMenu() { sgLeave(); show('s-welcome'); }
 
@@ -131,6 +166,7 @@ function sgCheck() {
     const free = [...sg.tiles];
     sg.placed = right.map(word => free.splice(free.findIndex(t => t.text === word), 1)[0].id);
     sgFinish('correct', 'info', `😔 לא נורא! זה המשפט הנכון: ${sg.list[sg.idx].en}`, 2000);
+    sgSpeak(0.9);
     return;
   }
 
@@ -147,7 +183,12 @@ function sgFinish(answerClass, feedbackClass, message, delay) {
   sgEl('sgFeedback').textContent = message;
   sgEl('sgFeedback').className = `feedback ${feedbackClass} show`;
   sgEl('sgNext').classList.add('show');
-  sg.timer = setTimeout(sgNext, delay);
+  // Don't cut a reading in the middle
+  sg.timer = setTimeout(() => {
+    if (!sg.speaking) { sgNext(); return; }
+    sg.waiting = true;
+    sg.giveUp = setTimeout(sgNext, 4000);
+  }, delay);
 }
 
 function sgNext() {

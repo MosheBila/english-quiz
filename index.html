@@ -81,6 +81,19 @@ body {
   margin-bottom: 14px;
   min-height: 64px;
 }
+.audio-row { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; }
+.audio-row[hidden] { display: none; }
+.audio-btn {
+  background: #ecfeff;
+  border: 3px solid #67e8f9;
+  border-radius: 20px;
+  padding: 8px 20px;
+  font-size: 1.05em;
+  font-weight: 900;
+  font-family: inherit;
+  color: #0e7490;
+  cursor: pointer;
+}
 #sgAnswer { border: 3px dashed #d1d5db; border-radius: 16px; padding: 8px; }
 #sgAnswer.wrong   { border-color: #ef4444; background: #fee2e2; animation: shake .35s ease; }
 #sgAnswer.correct { border-color: #10b981; background: #d1fae5; }
@@ -418,6 +431,11 @@ body {
     <div class="word-hint">סדר את המשפט באנגלית:</div>
     <div class="sg-hebrew" id="sgHebrew"></div>
   </div>
+  <div class="audio-row" id="sgAudio">
+    <button class="audio-btn" id="sgPlay" onclick="sgSpeak(0.9)">🔊 שמע</button>
+    <button class="audio-btn" id="sgSlow" onclick="sgSpeak(0.5)">🐢 לאט</button>
+  </div>
+  <div class="name-error" id="sgNoAudio" hidden>הדפדפן הזה לא תומך בהקראה</div>
   <div class="tiles" id="sgAnswer"></div>
   <div class="tiles" id="sgBank"></div>
   <div class="feedback" id="sgFeedback"></div>
