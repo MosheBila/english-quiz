@@ -30,3 +30,7 @@ test('no duplicates and every sentence is translated', () => {
   assert.strictEqual(new Set(SENTENCES.map(s => s.en)).size, SENTENCES.length);
   assert.ok(SENTENCES.every(s => /[\u0590-\u05FF]/.test(s.he)));
 });
+
+test('no sentence repeats so few words that it cannot be shuffled', () => {
+  assert.ok(SENTENCES.every(s => new Set(tokens(s.en)).size > 1));
+});

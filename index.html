@@ -69,6 +69,35 @@ body {
   cursor: pointer;
 }
 
+/* ── SENTENCE GAME ── */
+.word-card .sg-hebrew { font-size: 1.6em; font-weight: 900; }
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: 8px;
+  direction: ltr;
+  margin-bottom: 14px;
+  min-height: 64px;
+}
+#sgAnswer { border: 3px dashed #d1d5db; border-radius: 16px; padding: 8px; }
+#sgAnswer.wrong   { border-color: #ef4444; background: #fee2e2; animation: shake .35s ease; }
+#sgAnswer.correct { border-color: #10b981; background: #d1fae5; }
+.tile {
+  background: #f5f3ff;
+  border: 3px solid #d8b4fe;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 1.15em;
+  font-weight: 700;
+  font-family: inherit;
+  color: #374151;
+  cursor: pointer;
+}
+.tile:disabled { cursor: default; }
+.tile.used { visibility: hidden; }
+
 /* ── SETUP ── */
 .setup-title { font-size: 1.6em; font-weight: 900; color: #374151; margin-bottom: 20px; }
 
@@ -137,7 +166,7 @@ body {
   font-size: 1em;
   letter-spacing: 1px;
 }
-.prog-text { font-size: .9em; color: #9ca3af; font-weight: 700; }
+.prog-text { font-size: .9em; color: #9ca3af; font-weight: 700; direction: ltr; }
 
 .prog-bar-wrap {
   background: #f3f4f6;
@@ -369,8 +398,43 @@ body {
 <div class="screen" id="s-sentence-setup">
   <span class="big-emoji" style="font-size:60px">🧩</span>
   <div class="setup-title">סדר את המשפט</div>
-  <div class="app-sub">המשחק בבנייה – בקרוב!</div>
+  <div class="app-sub">כמה משפטים תרצה לסדר?</div>
+  <div class="num-grid">
+    <button class="num-btn sg-num" onclick="sgPick(5, this)">5</button>
+    <button class="num-btn sg-num" onclick="sgPick(10, this)">10</button>
+  </div>
+  <button class="btn" id="sgStart" onclick="sgStart()" disabled>התחל! 🎮</button>
   <button class="back-btn" onclick="show('s-welcome')">⬅️ חזרה</button>
+</div>
+
+<!-- ════ SENTENCE GAME ════ -->
+<div class="screen" id="s-sentence">
+  <div class="top-bar">
+    <div class="score-pill">⭐ <span id="sgScore">0</span> נקודות</div>
+    <div class="prog-text" id="sgProgress"></div>
+  </div>
+  <div class="prog-bar-wrap"><div class="prog-bar" id="sgBar"></div></div>
+  <div class="word-card">
+    <div class="word-hint">סדר את המשפט באנגלית:</div>
+    <div class="sg-hebrew" id="sgHebrew"></div>
+  </div>
+  <div class="tiles" id="sgAnswer"></div>
+  <div class="tiles" id="sgBank"></div>
+  <div class="feedback" id="sgFeedback"></div>
+  <div class="next-wrap" id="sgNext">
+    <button class="btn" onclick="sgNext()">המשפט הבא ➡️</button>
+  </div>
+  <button class="back-btn" onclick="sgMenu()">🔀 החלף משחק</button>
+</div>
+
+<!-- ════ SENTENCE RESULTS ════ -->
+<div class="screen" id="s-sentence-results">
+  <span class="trophy-big">🏆</span>
+  <div class="app-title" style="font-size:2em" id="sgTitle"></div>
+  <div class="pct-score" id="sgPct"></div>
+  <div class="pts-label" id="sgPoints"></div>
+  <button class="btn" onclick="goSentenceSetup()">שחק שוב! 🔄</button>
+  <button class="back-btn" onclick="sgMenu()">🔀 החלף משחק</button>
 </div>
 
 <!-- ════ QUIZ ════ -->
@@ -759,8 +823,6 @@ function renderHistory(hist, diff) {
   panel.innerHTML = html;
 }
 
-function goSentenceSetup() { show('s-sentence-setup'); }
-
 // Play the word quiz again
 function restart() {
   document.getElementById('historyPanel').innerHTML = '';
@@ -840,5 +902,7 @@ function launchConfetti(pct) {
   }
 }
 </script>
+<script src="sentences.js"></script>
+<script src="sentence-game.js"></script>
 </body>
 </html>

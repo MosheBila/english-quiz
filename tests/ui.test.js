@@ -62,3 +62,89 @@ test('screens and navigation', { skip: !chromium && 'Playwright is not installed
 
   assert.deepStrictEqual(errors, []);
 });
+
+test('the sentence game', { skip: !chromium && 'Playwright is not installed' }, async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 760 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/*', route => {
+    const { pathname } = new URL(route.request().url());
+    return route.fulfill({ path: path.join(ROOT, pathname === '/' ? 'index.html' : pathname) });
+  });
+  await page.clock.install();   // control the auto-advance timers
+
+  await page.goto('http://app.test/');
+  await page.locator('#nameInput').pressSequentially('Dan');
+  await page.click('#nameContinueBtn');
+  await page.click('#cardSentences');
+  assert.ok(await page.isDisabled('#sgStart'));
+  await page.click('.sg-num >> nth=0');
+  await page.click('#sgStart');
+
+  const progress = () => page.textContent('#sgProgress');
+  const score = async () => Number(await page.textContent('#sgScore'));
+  // Click the tiles in the right order, or in reverse
+  const answer = (right = true) => page.evaluate(right => {
+    const words = sgWords(sg.list[sg.idx].en);
+    if (!right) words.reverse();
+    for (const word of words) {
+      [...document.querySelectorAll('#sgBank .tile:not(.used)')].find(b => b.textContent === word).click();
+    }
+  }, right);
+  const clearAnswer = async () => {
+    while (await page.locator('#sgAnswer .tile').count()) await page.locator('#sgAnswer .tile').first().click();
+  };
+
+  // Right on the first try: 3 points, next sentence after 1 second
+  await answer();
+  assert.strictEqual(await score(), 3);
+  await page.clock.runFor(900);
+  assert.strictEqual(await progress(), '1 / 5');
+  await page.clock.runFor(200);
+  assert.strictEqual(await progress(), '2 / 5');
+
+  // Wrong then right: 1 point, no advance after the first mistake
+  await answer(false);
+  await page.clock.runFor(3000);
+  assert.strictEqual(await progress(), '2 / 5');
+  await clearAnswer();
+  await answer();
+  assert.strictEqual(await score(), 4);
+  await page.clock.runFor(1100);
+
+  // Two mistakes: the right sentence is shown, next after 2 seconds
+  await answer(false);
+  await clearAnswer();
+  await answer(false);
+  assert.strictEqual(await score(), 4);
+  assert.ok(await page.evaluate(() => sgIsCorrect(
+    [...document.querySelectorAll('#sgAnswer .tile')].map(b => b.textContent))));
+  await page.clock.runFor(1900);
+  assert.strictEqual(await progress(), '3 / 5');
+  await page.clock.runFor(200);
+  assert.strictEqual(await progress(), '4 / 5');
+
+  // The skip button does not skip twice
+  await answer();
+  await page.click('#sgNext button');
+  await page.clock.runFor(3000);
+  assert.strictEqual(await progress(), '5 / 5');
+
+  await answer();
+  await page.clock.runFor(1100);
+  assert.strictEqual(await page.evaluate(() => document.querySelector('.screen.active').id), 's-sentence-results');
+  assert.strictEqual(await page.textContent('#sgPoints'), '10 נקודות מתוך 15 אפשריים');
+
+  // Leaving in the middle cancels the pending advance
+  await page.click('#s-sentence-results .btn');
+  await page.click('.sg-num >> nth=1');
+  await page.click('#sgStart');
+  await answer();
+  await page.click('#s-sentence .back-btn');
+  await page.clock.runFor(3000);
+  assert.strictEqual(await page.evaluate(() => document.querySelector('.screen.active').id), 's-welcome');
+
+  assert.deepStrictEqual(errors, []);
+});
