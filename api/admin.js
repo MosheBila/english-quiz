@@ -3,8 +3,8 @@ const { sql, HttpError } = lib;
 
 async function requireAdmin(req) {
   const password = process.env.ADMIN_PASSWORD;
-  if (!password || password.length < 8) {
-    throw new HttpError(503, 'ADMIN_PASSWORD (8 characters or more) is not set on the server');
+  if (!password || password.length < 6) {
+    throw new HttpError(503, 'ADMIN_PASSWORD (6 characters or more) is not set on the server');
   }
   const key = `admin:${lib.address(req)}`;
   await lib.limitAttempts(key, 10);
