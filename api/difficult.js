@@ -8,9 +8,13 @@ async function ensureTable() {
       hebrew         VARCHAR(100) NOT NULL,
       english        VARCHAR(100) NOT NULL,
       success_streak INT DEFAULT 0,
-      updated_at     TIMESTAMPTZ DEFAULT NOW(),
-      UNIQUE (LOWER(username), LOWER(english))
+      updated_at     TIMESTAMPTZ DEFAULT NOW()
     )
+  `;
+  // Postgres allows expressions in a unique index, not in a table constraint
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS difficult_words_user_english_idx
+    ON difficult_words (LOWER(username), LOWER(english))
   `;
 }
 
