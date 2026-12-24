@@ -36,6 +36,39 @@ body {
 .app-title  { font-size: 2.4em; font-weight: 900; color: #7c3aed; margin-bottom: 6px; }
 .app-sub    { font-size: 1.1em; color: #6b7280; margin-bottom: 28px; }
 
+/* ── GAME MENU ── */
+.game-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 18px;
+  border: none;
+  border-radius: 22px;
+  color: white;
+  text-align: right;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform .2s;
+}
+.game-card:hover { transform: translateY(-2px); }
+.game-card .icon { font-size: 42px; }
+.game-card b { display: block; font-size: 1.35em; }
+.card-words     { background: linear-gradient(135deg, #7c3aed, #a855f7); }
+.card-sentences { background: linear-gradient(135deg, #0d9488, #0891b2); }
+.back-btn {
+  display: block;
+  margin: 14px auto 0;
+  background: none;
+  border: none;
+  color: #6b7280;
+  font-size: 1em;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 /* ── SETUP ── */
 .setup-title { font-size: 1.6em; font-weight: 900; color: #374151; margin-bottom: 20px; }
 
@@ -298,12 +331,17 @@ body {
   <button class="btn" id="nameContinueBtn" onclick="submitName()" disabled>המשך ➡️</button>
 </div>
 
-<!-- ════ WELCOME ════ -->
+<!-- ════ GAME MENU ════ -->
 <div class="screen" id="s-welcome">
   <span class="big-emoji">🌟</span>
-  <div class="app-title">לומדים אנגלית!</div>
-  <div class="app-sub" id="welcomeSub">חידון מילים – כמה טוב אתה יודע?</div>
-  <button class="btn" onclick="goSetup()">בואו נתחיל! 🚀</button>
+  <div class="app-title" style="font-size:2em">מה נשחק היום?</div>
+  <div class="app-sub" id="welcomeSub"></div>
+  <button class="game-card card-words" id="cardWords" onclick="goSetup()">
+    <span class="icon">🔤</span><span><b>חידון מילים</b>בחר את המילה הנכונה באנגלית</span>
+  </button>
+  <button class="game-card card-sentences" id="cardSentences" onclick="goSentenceSetup()">
+    <span class="icon">🧩</span><span><b>סדר את המשפט</b>שמע וסדר את המילים</span>
+  </button>
   <button class="lb-btn" onclick="showLeaderboard()">🏅 טבלת מובילים</button>
 </div>
 
@@ -324,6 +362,15 @@ body {
   <div style="color:#9ca3af;margin-bottom:12px">— או —</div>
   <button class="all-btn" id="btnAll" onclick="pickCount('all')">הכל! כל המילים 🎲</button>
   <button class="btn" id="btnStart" onclick="startQuiz()" disabled>התחל מבחן! 🎮</button>
+  <button class="back-btn" onclick="show('s-welcome')">⬅️ חזרה</button>
+</div>
+
+<!-- ════ SENTENCE SETUP ════ -->
+<div class="screen" id="s-sentence-setup">
+  <span class="big-emoji" style="font-size:60px">🧩</span>
+  <div class="setup-title">סדר את המשפט</div>
+  <div class="app-sub">המשחק בבנייה – בקרוב!</div>
+  <button class="back-btn" onclick="show('s-welcome')">⬅️ חזרה</button>
 </div>
 
 <!-- ════ QUIZ ════ -->
@@ -360,6 +407,7 @@ body {
   <div id="historyPanel"></div>
   <br>
   <button class="btn" onclick="restart()">שחק שוב! 🔄</button>
+  <button class="back-btn" onclick="show('s-welcome')">🔀 החלף משחק</button>
 </div>
 
 <script>
@@ -476,13 +524,16 @@ function submitName() {
   if (!name || name.length < 2 || /[^a-zA-Z\s]/.test(name)) return;
 
   playerName = name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
-  document.getElementById('welcomeSub').textContent = `!Hello ${playerName} 👋 כמה מילים אתה יודע?`;
+  document.getElementById('welcomeSub').textContent = `!Hello ${playerName} 👋`;
   show('s-welcome');
 }
 
 /* ── SETUP ── */
 function goSetup() {
   show('s-setup');
+  chosen = null;
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnAll').classList.remove('sel');
   const grid = document.getElementById('numGrid');
   grid.innerHTML = '';
   [5,10,15,20,25,30].forEach(n => {
@@ -512,6 +563,9 @@ async function startQuiz() {
     const r = await fetch(`/api/difficult?username=${encodeURIComponent(playerName)}`);
     difficultWords = r.ok ? await r.json() : [];
   } catch { difficultWords = []; }
+
+  // The player may have gone back while we were waiting
+  if (!document.getElementById('s-setup').classList.contains('active')) return;
 
   difficultSet = new Set(difficultWords.map(w => w.english.toLowerCase()));
 
@@ -705,12 +759,13 @@ function renderHistory(hist, diff) {
   panel.innerHTML = html;
 }
 
+function goSentenceSetup() { show('s-sentence-setup'); }
+
+// Play the word quiz again
 function restart() {
-  chosen = null;
-  document.getElementById('btnStart').disabled = true;
   document.getElementById('historyPanel').innerHTML = '';
   document.getElementById('savingMsg').textContent = '';
-  show('s-welcome');
+  goSetup();
 }
 
 async function showLeaderboard() {
