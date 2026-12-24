@@ -179,7 +179,7 @@ async function sgSave(maxScore, percentage) {
   const message = sgEl('sgSaving');
   message.textContent = '💾 שומר תוצאות...';
   try {
-    const res = await fetch('/api/results', {
+    const res = await apiFetch('/api/results', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

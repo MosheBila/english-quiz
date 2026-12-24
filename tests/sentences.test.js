@@ -6,7 +6,7 @@ const path = require('path');
 const { SENTENCES, HELPER_WORDS } = require('../sentences.js');
 
 // The vocabulary is the WORDS list of the quiz
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'words.js'), 'utf8');
 const WORDS = [...html.matchAll(/\{h:'[^']*',\s*e:'([^']*)'\}/g)].map(m => m[1].toLowerCase());
 const vocab = new Set(WORDS.flatMap(w => w.split(' ')));
 const helpers = new Set(HELPER_WORDS);

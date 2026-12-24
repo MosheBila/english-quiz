@@ -8,6 +8,17 @@ try { ({ chromium } = require('playwright')); } catch {}
 
 const ROOT = path.join(__dirname, '..');
 
+// Fill the code and log in. Registered last, so these routes win over the others.
+async function login(page) {
+  await page.route('**/api/login', r => r.fulfill({ contentType: 'application/json',
+    body: JSON.stringify({ token: 'test-token', username: 'Dan' }) }));
+  await page.route('**/api/content', r => r.fulfill({ contentType: 'application/json', body: '{}' }));
+  await page.fill('#pinInput', '1234');
+  await page.locator('#nameInput').dispatchEvent('input');
+  await page.click('#nameContinueBtn');
+  await page.waitForSelector('#s-welcome.active');
+}
+
 test('screens and navigation', { skip: !chromium && 'Playwright is not installed' }, async t => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -30,7 +41,7 @@ test('screens and navigation', { skip: !chromium && 'Playwright is not installed
   await page.goto('http://app.test/');
   await page.fill('#nameInput', '');
   await page.type('#nameInput', 'Dan');
-  await click('#nameContinueBtn', 's-welcome');
+  await login(page);
 
   await click('.lb-btn', 's-leaderboard');
   await click('.btn', 's-welcome');
@@ -82,7 +93,7 @@ test('the sentence game', { skip: !chromium && 'Playwright is not installed' }, 
 
   await page.goto('http://app.test/');
   await page.locator('#nameInput').pressSequentially('Dan');
-  await page.click('#nameContinueBtn');
+  await login(page);
   await page.click('#cardSentences');
   assert.ok(await page.isDisabled('#sgStart'));
   await page.click('.sg-num >> nth=0');
@@ -183,7 +194,7 @@ async function sentencePage(t, speech) {
   await page.clock.install();
   await page.goto('http://app.test/');
   await page.locator('#nameInput').pressSequentially('Dan');
-  await page.click('#nameContinueBtn');
+  await login(page);
   await page.click('#cardSentences');
   await page.click('.sg-num >> nth=0');
   await page.click('#sgStart');
@@ -265,7 +276,7 @@ async function quizPage(t, direction, speech = true) {
   await page.clock.install();
   await page.goto('http://app.test/');
   await page.locator('#nameInput').pressSequentially('Dan');
-  await page.click('#nameContinueBtn');
+  await login(page);
   await page.click('#cardWords');
   await page.click(`.dir-btn[data-dir="${direction}"]`);
   await page.click('.num-btn >> nth=0');

@@ -400,6 +400,9 @@ body {
     <input class="name-input" id="nameInput" type="text" placeholder="Your name..." maxlength="20"
       oninput="onNameInput()" onkeydown="if(event.key==='Enter') submitName()" autocomplete="off" />
     <div class="name-error" id="nameError"></div>
+    <input class="name-input" id="pinInput" type="password" inputmode="numeric" maxlength="4"
+      placeholder="Code" oninput="onNameInput()" onkeydown="if(event.key==='Enter') submitName()" autocomplete="off" />
+    <div class="name-error" id="loginError"></div>
   </div>
   <button class="btn" id="nameContinueBtn" onclick="submitName()" disabled>המשך ➡️</button>
 </div>
@@ -530,77 +533,18 @@ body {
 </div>
 
 <script src="speech.js"></script>
+<script src="words.js"></script>
 <script>
-const WORDS = [
-  // בית ספר
-  {h:'אמנות',       e:'art'},
-  {h:'לוח',         e:'board'},
-  {h:'כיתה',        e:'class'},
-  {h:'מחשב',        e:'computer'},
-  {h:'מחק',         e:'eraser'},
-  {h:'שכבה',        e:'grade'},
-  {h:'שיעור',       e:'lesson'},
-  {h:'מוזיקה',      e:'music'},
-  {h:'מחברת',       e:'notebook'},
-  {h:'נייר',        e:'paper'},
-  {h:'עט',          e:'pen'},
-  {h:'תלמידים',     e:'pupils'},
-  {h:'בית ספר',     e:'school'},
-  {h:'מורה',        e:'teacher'},
-  // אנשים ומקומות
-  {h:'כתובת',       e:'address'},
-  {h:'אח',          e:'brother'},
-  {h:'משפחה',       e:'family'},
-  {h:'חבר / חברה',  e:'friend'},
-  {h:'בית',         e:'house'},
-  {h:'אמא',         e:'mother'},
-  {h:'שם',          e:'name'},
-  {h:'מספר טלפון',  e:'phone number'},
-  {h:'אחות',        e:'sister'},
-  {h:'רחוב',        e:'street'},
-  {h:'עיירה',       e:'town'},
-  // אוכל ובעלי חיים
-  {h:'חתול',        e:'cat'},
-  {h:'כלב',         e:'dog'},
-  {h:'דג',          e:'fish'},
-  {h:'אוכל',        e:'food'},
-  {h:'ארוחת צהריים',e:'lunch'},
-  {h:'פסטה',        e:'pasta'},
-  {h:'חיית מחמד',   e:'pet'},
-  {h:'פיצה',        e:'pizza'},
-  // מילים יומיומיות
-  {h:'יום',         e:'day'},
-  {h:'אהוב',        e:'favorite'},
-  {h:'לעוף',        e:'fly'},
-  {h:'שמח',         e:'happy'},
-  {h:'לגור',        e:'live'},
-  {h:'להיפגש',      e:'meet'},
-  {h:'חדש',         e:'new'},
-  {h:'נחמד',        e:'nice'},
-  {h:'ישן / מבוגר', e:'old'},
-  {h:'בבקשה',       e:'please'},
-  {h:'לראות',       e:'see'},
-  {h:'ספורט',       e:'sport'},
-  {h:'לדבר',        e:'talk'},
-  {h:'טניס',        e:'tennis'},
-  {h:'תודה',        e:'thanks'},
-  {h:'לרצות',       e:'want'},
-  {h:'שבוע',        e:'week'},
-  // נוספות
-  {h:'מתמטיקה',     e:'math'},
-  {h:'אני',         e:'me'},
-  {h:'צריך',        e:'need'},
-  {h:'עיפרון',      e:'pencil'},
-  {h:'ציפור',       e:'bird'},
-  {h:'ספר',         e:'book'},
-  {h:'כיסא',        e:'chair'},
-  {h:'אנגלית',      e:'English'},
-  {h:'שיעורי בית',  e:'homework'},
-  {h:'ללמוד',       e:'learn'},
-  {h:'לכתוב',       e:'write'},
-];
 
 let playerName = '';
+let authToken = '';   // kept in memory only: each visit logs in again
+
+// fetch for the parts of the API that need a logged-in player
+const apiFetch = (url, options = {}) =>
+  fetch(url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${authToken}` } });
+
+// Text from the server is shown as text, never as HTML
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 let chosen = null, quiz = [], idx = 0, score = 0, maxScore = 0, tries = 0, answered = false;
 let difficultWords = [];   // [{hebrew, english, success_streak}] from DB
 let difficultSet  = new Set();
@@ -635,16 +579,52 @@ function onNameInput() {
   } else {
     inp.classList.remove('invalid');
     err.textContent = '';
-    btn.disabled = false;
+    btn.disabled = !/^\d{4}$/.test(document.getElementById('pinInput').value);
   }
+  document.getElementById('loginError').textContent = '';
 }
 
-function submitName() {
-  const inp  = document.getElementById('nameInput');
-  const name = inp.value.trim();
-  if (!name || name.length < 2 || /[^a-zA-Z\s]/.test(name)) return;
+// Words and sentences as edited in the admin page. The built-in lists stay if this fails.
+async function loadContent() {
+  try {
+    const r = await apiFetch('/api/content');
+    if (!r.ok) return;
+    const { words, sentences } = await r.json();
+    if (words?.length >= 4) WORDS.splice(0, WORDS.length, ...words);
+    if (sentences?.length) SENTENCES.splice(0, SENTENCES.length, ...sentences);
+  } catch {}
+}
 
-  playerName = name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+async function submitName() {
+  const btn  = document.getElementById('nameContinueBtn');
+  const name = document.getElementById('nameInput').value.trim();
+  const pin  = document.getElementById('pinInput').value;
+  if (btn.disabled) return;
+  btn.disabled = true;
+
+  let error = 'No connection. Try again';
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: name, pin }),
+    });
+    if (r.ok) {
+      const user = await r.json();
+      authToken = user.token;
+      playerName = user.username;
+      error = '';
+    } else if (r.status === 401) error = '❌ Wrong name or code';
+    else if (r.status === 429) error = '⏳ Too many tries. Wait 15 minutes';
+  } catch {}
+
+  if (error) {
+    document.getElementById('loginError').textContent = error;
+    btn.disabled = false;
+    return;
+  }
+  await loadContent();
+  document.getElementById('pinInput').value = '';
   document.getElementById('welcomeSub').textContent = `!Hello ${playerName} 👋`;
   show('s-welcome');
 }
@@ -686,8 +666,13 @@ async function startQuiz() {
 
   // Fetch difficult words, build quiz with 25% from difficult list
   try {
-    const r = await fetch(`/api/difficult?username=${encodeURIComponent(playerName)}`);
+    const r = await apiFetch('/api/difficult');
     difficultWords = r.ok ? await r.json() : [];
+    // Skip words that were hidden since, and use the current translation
+    difficultWords = difficultWords.flatMap(d => {
+      const w = WORDS.find(w => w.e.toLowerCase() === d.english.toLowerCase());
+      return w ? [{ ...d, english: w.e, hebrew: w.h }] : [];
+    });
   } catch { difficultWords = []; }
 
   // The player may have gone back while we were waiting
@@ -854,13 +839,13 @@ async function showResults() {
   const succeeded = wordPerf.filter(p => p.succeeded && p.diff && direction === 'he-en').map(p => ({ hebrew: p.hebrew, english: p.english }));
 
   try {
-    await Promise.all([
-      fetch('/api/results', {
+    const saved = await Promise.all([
+      apiFetch('/api/results', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: playerName, score, maxScore, percentage: pct, wordCount: quiz.length })
       }),
-      fetch('/api/difficult', {
+      apiFetch('/api/difficult', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: playerName, failed, succeeded })
@@ -868,17 +853,18 @@ async function showResults() {
     ]);
 
     // Load history
-    const hRes  = await fetch(`/api/results?username=${encodeURIComponent(playerName)}`);
+    if (saved.some(r => !r.ok)) throw new Error('not saved');
+    const hRes  = await apiFetch('/api/results');
     const hist  = hRes.ok ? await hRes.json() : [];
 
     // Load new difficult count
-    const dRes  = await fetch(`/api/difficult?username=${encodeURIComponent(playerName)}`);
+    const dRes  = await apiFetch('/api/difficult');
     const diff  = dRes.ok ? await dRes.json() : [];
 
     document.getElementById('savingMsg').textContent = '';
     renderHistory(hist, diff);
   } catch {
-    document.getElementById('savingMsg').textContent = '⚠️ לא ניתן לשמור – אין חיבור לשרת';
+    document.getElementById('savingMsg').textContent = '⚠️ לא ניתן לשמור – רענן את הדף והתחבר שוב';
   }
 }
 
@@ -890,7 +876,7 @@ function renderHistory(hist, diff) {
     html += `<div class="panel-title">🔴 מילים לתרגול (${diff.length})</div>`;
     diff.slice(0, 5).forEach(w => {
       const stars = '⭐'.repeat(w.success_streak);
-      html += `<div class="hist-row"><span>${w.hebrew} → <b>${w.english}</b></span><span class="meta">${stars || '0/2'}</span></div>`;
+      html += `<div class="hist-row"><span>${esc(w.hebrew)} → <b>${esc(w.english)}</b></span><span class="meta">${stars || '0/2'}</span></div>`;
     });
     if (diff.length > 5) html += `<div style="color:#9ca3af;font-size:.85em;text-align:center">ועוד ${diff.length - 5}...</div>`;
   }
@@ -927,7 +913,7 @@ async function showLeaderboard() {
     const html = rows.map((r, i) =>
       `<div class="lb-row">
         <span class="rank">${medals[i] || (i+1)+'.'}</span>
-        <span class="uname">${r.username}</span>
+        <span class="uname">${esc(r.username)}</span>
         <span class="lb-games">${r.games} משחקים</span>
         <span class="lb-pct">${r.avg_pct}%</span>
       </div>`

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>ניהול – לומדים אנגלית</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: Arial, sans-serif; background: #f5f3ff; color: #374151; padding: 16px; }
+main { max-width: 640px; margin: 0 auto; }
+h1 { color: #7c3aed; margin-bottom: 14px; font-size: 1.5em; }
+.box { background: white; border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+input, button, textarea { font-family: inherit; font-size: 1em; border-radius: 10px; }
+input, textarea { width: 100%; border: 2px solid #d8b4fe; padding: 10px; margin-bottom: 8px; }
+button { border: 2px solid #7c3aed; background: #7c3aed; color: white; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+button.light { background: white; color: #7c3aed; }
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.tabs button { flex: 1; background: white; color: #7c3aed; }
+.tabs button.sel { background: #7c3aed; color: white; }
+.row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+.row .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row small { display: block; color: #6b7280; }
+.row.off .text { opacity: .45; text-decoration: line-through; }
+#message { min-height: 22px; margin-bottom: 8px; font-weight: 700; }
+#message.bad { color: #b91c1c; }
+#message.good { color: #047857; }
+#warning { color: #b45309; font-weight: 700; margin-bottom: 8px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🛠️ ניהול</h1>
+  <div id="message"></div>
+
+  <form class="box" id="loginBox">
+    <input type="password" id="password" placeholder="סיסמת מנהל" autocomplete="current-password">
+    <button type="submit">כניסה</button>
+  </form>
+
+  <div id="panel" hidden>
+    <div class="tabs">
+      <button type="button" data-tab="users" class="sel">👤 משתמשים</button>
+      <button type="button" data-tab="words">🔤 מילים</button>
+      <button type="button" data-tab="sentences">🧩 משפטים</button>
+    </div>
+
+    <form class="box" id="userForm" data-tab="users">
+      <input id="username" placeholder="שם באנגלית" dir="ltr" maxlength="20">
+      <input id="pin" placeholder="קוד בן 4 ספרות" dir="ltr" inputmode="numeric" maxlength="4">
+      <button type="submit">הוסף משתמש</button>
+    </form>
+
+    <form class="box" id="wordForm" data-tab="words" hidden>
+      <input id="wordHe" placeholder="המילה בעברית">
+      <input id="wordEn" placeholder="English word" dir="ltr">
+      <button type="submit">שמור מילה</button>
+      <button type="button" class="light cancel">נקה</button>
+    </form>
+
+    <form class="box" id="sentenceForm" data-tab="sentences" hidden>
+      <input id="sentenceEn" placeholder="English sentence" dir="ltr">
+      <input id="sentenceHe" placeholder="תרגום לעברית">
+      <textarea id="sentenceAlt" rows="2" dir="ltr" placeholder="Other correct word orders, one per line (optional)"></textarea>
+      <div id="warning"></div>
+      <button type="submit">שמור משפט</button>
+      <button type="button" class="light" id="listen">🔊 שמע</button>
+      <button type="button" class="light cancel">נקה</button>
+    </form>
+
+    <div class="box" id="list"></div>
+  </div>
+</main>
+<script src="speech.js"></script>
+<script src="sentences.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
