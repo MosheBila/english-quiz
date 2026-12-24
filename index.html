@@ -451,6 +451,7 @@ body {
   <div class="app-title" style="font-size:2em" id="sgTitle"></div>
   <div class="pct-score" id="sgPct"></div>
   <div class="pts-label" id="sgPoints"></div>
+  <div class="saving-msg" id="sgSaving"></div>
   <button class="btn" onclick="goSentenceSetup()">שחק שוב! 🔄</button>
   <button class="back-btn" onclick="sgMenu()">🔀 החלף משחק</button>
 </div>
@@ -832,7 +833,7 @@ function renderHistory(hist, diff) {
       const bar = r.percentage >= 90 ? '🌟' : r.percentage >= 70 ? '✅' : r.percentage >= 50 ? '👍' : '💪';
       html += `<div class="hist-row">
         <span class="meta">${r.date}</span>
-        <span>${r.word_count} מילים</span>
+        <span>${r.word_count} ${r.game === 'sentences' ? 'משפטים' : 'מילים'}</span>
         <span class="pct">${bar} ${r.percentage}%</span>
       </div>`;
     });

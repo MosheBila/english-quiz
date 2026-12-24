@@ -205,4 +205,24 @@ function sgResults() {
   sgEl('sgPoints').textContent = `${sg.score} נקודות מתוך ${max} אפשריים`;
   sgEl('sgTitle').textContent = `כל הכבוד, ${playerName}! 🎉`;
   show('s-sentence-results');
+  sgSave(max, pct);
+}
+
+async function sgSave(maxScore, percentage) {
+  const message = sgEl('sgSaving');
+  message.textContent = '💾 שומר תוצאות...';
+  try {
+    const res = await fetch('/api/results', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: playerName, score: sg.score, maxScore, percentage,
+        wordCount: sg.list.length, game: 'sentences',
+      }),
+    });
+    if (!res.ok) throw new Error(res.status);
+    message.textContent = '✅ התוצאה נשמרה';
+  } catch {
+    message.textContent = '⚠️ לא ניתן לשמור את התוצאה';
+  }
 }

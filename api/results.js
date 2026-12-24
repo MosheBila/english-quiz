@@ -12,6 +12,10 @@ async function ensureTable() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `;
+  // Added with the second game. Older rows are all word quizzes.
+  await sql`
+    ALTER TABLE results ADD COLUMN IF NOT EXISTS game VARCHAR(20) NOT NULL DEFAULT 'words'
+  `;
 }
 
 module.exports = async (req, res) => {
@@ -25,10 +29,12 @@ module.exports = async (req, res) => {
 
     if (req.method === 'POST') {
       const { username, score, maxScore, percentage, wordCount } = req.body;
+      // For the sentence game, word_count holds the number of sentences
+      const game = req.body.game === 'sentences' ? 'sentences' : 'words';
       if (!username || score == null) return res.status(400).json({ error: 'Missing fields' });
       await sql`
-        INSERT INTO results (username, score, max_score, percentage, word_count)
-        VALUES (${username.trim()}, ${score}, ${maxScore}, ${percentage}, ${wordCount})
+        INSERT INTO results (username, score, max_score, percentage, word_count, game)
+        VALUES (${username.trim()}, ${score}, ${maxScore}, ${percentage}, ${wordCount}, ${game})
       `;
       return res.status(200).json({ ok: true });
     }
@@ -37,7 +43,7 @@ module.exports = async (req, res) => {
       const username = req.query.username;
       if (!username) return res.status(400).json({ error: 'Missing username' });
       const rows = await sql`
-        SELECT score, max_score, percentage, word_count,
+        SELECT score, max_score, percentage, word_count, game,
                TO_CHAR(created_at AT TIME ZONE 'Asia/Jerusalem', 'DD/MM HH24:MI') AS date
         FROM results
         WHERE LOWER(username) = LOWER(${username.trim()})

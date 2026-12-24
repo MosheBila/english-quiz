@@ -69,8 +69,13 @@ test('the sentence game', { skip: !chromium && 'Playwright is not installed' }, 
   const page = await browser.newPage({ viewport: { width: 390, height: 760 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  const saved = [];
   await page.route('**/*', route => {
     const { pathname } = new URL(route.request().url());
+    if (pathname === '/api/results') {
+      saved.push(route.request().postDataJSON());
+      return route.fulfill({ body: '{"ok":true}', contentType: 'application/json' });
+    }
     return route.fulfill({ path: path.join(ROOT, pathname === '/' ? 'index.html' : pathname) });
   });
   await page.clock.install();   // control the auto-advance timers
@@ -136,6 +141,12 @@ test('the sentence game', { skip: !chromium && 'Playwright is not installed' }, 
   await page.clock.runFor(1100);
   assert.strictEqual(await page.evaluate(() => document.querySelector('.screen.active').id), 's-sentence-results');
   assert.strictEqual(await page.textContent('#sgPoints'), '10 נקודות מתוך 15 אפשריים');
+
+  // The result is saved once
+  await page.waitForFunction(() => document.getElementById('sgSaving').textContent.startsWith('✅'));
+  assert.deepStrictEqual(saved, [{
+    username: 'Dan', score: 10, maxScore: 15, percentage: 67, wordCount: 5, game: 'sentences',
+  }]);
 
   // Leaving in the middle cancels the pending advance
   await page.click('#s-sentence-results .btn');
