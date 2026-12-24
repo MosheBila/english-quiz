@@ -74,7 +74,11 @@ function render() {
     ])));
   } else {
     const kind = tab === 'words' ? 'word' : 'sentence';
-    data[tab].forEach(item => list.appendChild(row(item.en, item.he, item.hidden, [
+    // Words in ABC order of the English; sentences stay newest first
+    const items = tab === 'words'
+      ? [...data.words].sort((a, b) => a.en.localeCompare(b.en, 'en', { sensitivity: 'base' }))
+      : data.sentences;
+    items.forEach(item => list.appendChild(row(item.en, item.he, item.hidden, [
       ['ערוך', () => edit(item)],
       [item.hidden ? 'הצג' : 'הסתר', () => run({ action: 'setHidden', kind, id: item.id, hidden: !item.hidden })],
     ])));
