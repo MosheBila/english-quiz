@@ -114,6 +114,37 @@ body {
 /* ── SETUP ── */
 .setup-title { font-size: 1.6em; font-weight: 900; color: #374151; margin-bottom: 20px; }
 
+.dir-toggle { display: flex; gap: 8px; margin-bottom: 16px; }
+.dir-btn {
+  flex: 1;
+  padding: 10px 6px;
+  border: 3px solid #d8b4fe;
+  border-radius: 16px;
+  background: #f5f3ff;
+  color: #7c3aed;
+  font-size: 1em;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+}
+.dir-btn.sel { background: #7c3aed; border-color: #7c3aed; color: white; }
+.choice { display: flex; gap: 4px; align-items: stretch; }
+.choice .opt { flex: 1; min-width: 0; }
+.say-btn {
+  background: #ecfeff;
+  border: 3px solid #67e8f9;
+  border-radius: 14px;
+  padding: 6px 8px;
+  font-size: 1.1em;
+  cursor: pointer;
+}
+.word-card .say-btn { margin-top: 8px; padding: 6px 18px; }
+/* On a phone, four answers with a listen button don't fit two in a row */
+@media (max-width: 480px) {
+  #optGrid { grid-template-columns: minmax(0, 1fr); }
+}
+.say-btn[hidden] { display: none; }
+
 .num-grid {
   display: flex;
   flex-wrap: wrap;
@@ -379,7 +410,7 @@ body {
   <div class="app-title" style="font-size:2em">מה נשחק היום?</div>
   <div class="app-sub" id="welcomeSub"></div>
   <button class="game-card card-words" id="cardWords" onclick="goSetup()">
-    <span class="icon">🔤</span><span><b>חידון מילים</b>בחר את המילה הנכונה באנגלית</span>
+    <span class="icon">🔤</span><span><b>חידון מילים</b>בחר את התרגום הנכון</span>
   </button>
   <button class="game-card card-sentences" id="cardSentences" onclick="goSentenceSetup()">
     <span class="icon">🧩</span><span><b>סדר את המשפט</b>שמע וסדר את המילים</span>
@@ -400,6 +431,10 @@ body {
 <div class="screen" id="s-setup">
   <span class="big-emoji" style="font-size:60px">🎯</span>
   <div class="setup-title">כמה מילים תרצה לתרגל?</div>
+  <div class="dir-toggle">
+    <button class="dir-btn sel" data-dir="he-en" onclick="pickDirection('he-en')">עברית ← אנגלית</button>
+    <button class="dir-btn" data-dir="en-he" onclick="pickDirection('en-he')">אנגלית ← עברית</button>
+  </div>
   <div class="num-grid" id="numGrid"></div>
   <div style="color:#9ca3af;margin-bottom:12px">— או —</div>
   <button class="all-btn" id="btnAll" onclick="pickCount('all')">הכל! כל המילים 🎲</button>
@@ -466,8 +501,9 @@ body {
   <div class="prog-bar-wrap"><div class="prog-bar" id="progBar"></div></div>
 
   <div class="word-card">
-    <div class="word-hint">מה הפירוש באנגלית של:</div>
-    <div class="word-main" id="wordDisplay">...</div>
+    <div class="word-hint" id="wordHint"></div>
+    <div class="word-main" id="wordDisplay" dir="auto">...</div>
+    <button class="say-btn" id="sayWord" onclick="say(quiz[idx].e)" aria-label="שמע את המילה" hidden>🔊</button>
   </div>
 
   <div class="hearts" id="hearts"></div>
@@ -493,6 +529,7 @@ body {
   <button class="back-btn" onclick="show('s-welcome')">🔀 החלף משחק</button>
 </div>
 
+<script src="speech.js"></script>
 <script>
 const WORDS = [
   // בית ספר
@@ -568,7 +605,8 @@ let chosen = null, quiz = [], idx = 0, score = 0, maxScore = 0, tries = 0, answe
 let difficultWords = [];   // [{hebrew, english, success_streak}] from DB
 let difficultSet  = new Set();
 let wordPerf      = [];    // per-word performance this round
-let nextTimer     = null;  // auto-advance to the next word
+let cancelNext    = null;  // cancels the pending auto-advance
+let direction     = 'he-en';   // Hebrew question with English answers, or the reverse
 
 /* ── NAME SCREEN ── */
 function onNameInput() {
@@ -636,6 +674,11 @@ function pickCount(v) {
   document.getElementById('btnStart').disabled = false;
 }
 
+function pickDirection(d) {
+  direction = d;
+  document.querySelectorAll('.dir-btn').forEach(b => b.classList.toggle('sel', b.dataset.dir === d));
+}
+
 /* ── QUIZ ── */
 async function startQuiz() {
   if (chosen === null) return;
@@ -681,7 +724,11 @@ function loadWord() {
   document.getElementById('progBar').style.width = (idx / quiz.length * 100) + '%';
   document.getElementById('progText').textContent = `${idx+1} / ${quiz.length}`;
   document.getElementById('scoreDisp').textContent = score;
-  document.getElementById('wordDisplay').textContent = w.h;
+  const reverse = direction === 'en-he';
+  document.getElementById('wordDisplay').textContent = reverse ? w.e : w.h;
+  document.getElementById('wordHint').textContent =
+    reverse ? 'מה הפירוש בעברית של:' : 'מה הפירוש באנגלית של:';
+  document.getElementById('sayWord').hidden = !(reverse && canSpeak());
   setHearts(2);
 
   const fb = document.getElementById('feedback');
@@ -692,16 +739,31 @@ function loadWord() {
   const grid = document.getElementById('optGrid');
   grid.innerHTML = '';
   opts.forEach(o => {
+    const cell = document.createElement('div');
+    cell.className = 'choice';
     const b = document.createElement('button');
-    b.className = 'opt'; b.textContent = o;
-    b.onclick = () => check(o, b);
-    grid.appendChild(b);
+    b.className = 'opt';
+    b.textContent = reverse ? o.h : o.e;
+    b.dataset.e = o.e;
+    b.onclick = () => check(o.e, b);
+    cell.appendChild(b);
+
+    // Each English answer can be heard without choosing it
+    if (!reverse && canSpeak()) {
+      const listen = document.createElement('button');
+      listen.className = 'say-btn';
+      listen.textContent = '🔊';
+      listen.setAttribute('aria-label', 'שמע ' + o.e);
+      listen.onclick = () => say(o.e);
+      cell.appendChild(listen);
+    }
+    grid.appendChild(cell);
   });
 }
 
 function genOpts(word) {
-  const pool = shuffle(WORDS.filter(w => w.e !== word.e)).map(w => w.e);
-  return shuffle([word.e, ...pool.slice(0,3)]);
+  const pool = shuffle(WORDS.filter(w => w.e !== word.e && w.h !== word.h));
+  return shuffle([word, ...pool.slice(0,3)]);
 }
 
 function check(ans, btn) {
@@ -729,9 +791,9 @@ function check(ans, btn) {
     if (tries >= 2) {
       answered = true;
       allBtns.forEach(b => b.disabled = true);
-      allBtns.forEach(b => { if (b.textContent === w.e) b.classList.add('correct'); });
+      allBtns.forEach(b => { if (b.dataset.e === w.e) b.classList.add('correct'); });
       wordPerf.push({ hebrew: w.h, english: w.e, diff: w.diff, succeeded: false });
-      showFb(`😔 לא נורא! התשובה הנכונה: ${w.e}`, 'info');
+      showFb(`😔 לא נורא! התשובה הנכונה: ${direction === 'en-he' ? w.h : w.e}`, 'info');
       scheduleNext(2000);
     } else {
       setHearts(1);
@@ -743,10 +805,15 @@ function check(ans, btn) {
 // The button stays available for skipping the wait
 function scheduleNext(ms) {
   document.getElementById('nextWrap').classList.add('show');
-  nextTimer = setTimeout(nextWord, ms);
+  cancelNext = advanceAfter(ms, nextWord);
 }
 
-function nextWord() { clearTimeout(nextTimer); idx++; loadWord(); }
+function nextWord() {
+  if (cancelNext) cancelNext();
+  silence();
+  idx++;
+  loadWord();
+}
 
 function setHearts(n) {
   const full='❤️', empty='🖤';
@@ -783,7 +850,8 @@ async function showResults() {
   document.getElementById('historyPanel').innerHTML = '';
 
   const failed    = wordPerf.filter(p => !p.succeeded).map(p => ({ hebrew: p.hebrew, english: p.english }));
-  const succeeded = wordPerf.filter(p => p.succeeded && p.diff).map(p => ({ hebrew: p.hebrew, english: p.english }));
+  // Recognising is easier than recalling, so only he-en successes retire a difficult word
+  const succeeded = wordPerf.filter(p => p.succeeded && p.diff && direction === 'he-en').map(p => ({ hebrew: p.hebrew, english: p.english }));
 
   try {
     await Promise.all([

@@ -34,3 +34,9 @@ test('no duplicates and every sentence is translated', () => {
 test('no sentence repeats so few words that it cannot be shuffled', () => {
   assert.ok(SENTENCES.every(s => new Set(tokens(s.en)).size > 1));
 });
+
+test('quiz words are unique in both languages', () => {
+  const hebrew = [...html.matchAll(/\{h:'([^']*)',\s*e:'[^']*'\}/g)].map(m => m[1]);
+  assert.strictEqual(new Set(hebrew).size, hebrew.length);
+  assert.strictEqual(new Set(WORDS).size, WORDS.length);
+});

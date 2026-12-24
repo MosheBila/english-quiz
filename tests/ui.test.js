@@ -236,3 +236,106 @@ test('a browser without speech', { skip: !chromium && 'Playwright is not install
   assert.strictEqual(await page.textContent('#sgProgress'), '2 / 5');
   assert.deepStrictEqual(errors, []);
 });
+
+// The word quiz with a fake speech engine and one difficult word
+async function quizPage(t, direction, speech = true) {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 760 } });
+  const errors = [], posts = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(speech => {
+    if (!speech) { delete window.speechSynthesis; delete Window.prototype.speechSynthesis; return; }
+    window.said = [];
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [], speak: u => said.push(u), cancel: () => {},
+    } });
+  }, speech);
+  await page.route('**/*', route => {
+    const { pathname } = new URL(route.request().url());
+    if (!pathname.startsWith('/api/')) {
+      return route.fulfill({ path: path.join(ROOT, pathname === '/' ? 'index.html' : pathname) });
+    }
+    if (route.request().method() === 'POST') posts.push({ pathname, body: route.request().postDataJSON() });
+    const difficult = pathname === '/api/difficult' && route.request().method() === 'GET';
+    return route.fulfill({ contentType: 'application/json',
+      body: JSON.stringify(difficult ? [{ hebrew: 'חתול', english: 'cat', success_streak: 1 }] : []) });
+  });
+  await page.clock.install();
+  await page.goto('http://app.test/');
+  await page.locator('#nameInput').pressSequentially('Dan');
+  await page.click('#nameContinueBtn');
+  await page.click('#cardWords');
+  await page.click(`.dir-btn[data-dir="${direction}"]`);
+  await page.click('.num-btn >> nth=0');
+  await page.click('#btnStart');
+  await page.waitForSelector('#s-quiz.active');
+  return { page, errors, posts };
+}
+
+const rightAnswer = page => page.evaluate(() =>
+  [...document.querySelectorAll('.opt')].find(b => b.dataset.e === quiz[idx].e).click());
+
+const playQuiz = async page => {
+  for (let i = 0; i < 5; i++) { await rightAnswer(page); await page.clock.runFor(1100); }
+  await page.waitForSelector('#s-results.active');
+};
+
+test('Hebrew to English: every answer can be heard', { skip: !chromium && 'Playwright is not installed' }, async t => {
+  const { page, errors, posts } = await quizPage(t, 'he-en');
+  assert.ok(await page.isHidden('#sayWord'));
+  assert.strictEqual(await page.locator('.choice .say-btn').count(), 4);
+
+  // Listening reads that answer and does not choose it
+  const second = await page.textContent('.opt >> nth=1');
+  await page.click('.choice .say-btn >> nth=1');
+  assert.strictEqual(await page.evaluate(() => said.at(-1).text), second);
+  assert.strictEqual(await page.locator('.opt.correct, .opt.wrong').count(), 0);
+
+  // The advance waits for a reading to end
+  await rightAnswer(page);
+  await page.clock.runFor(1500);
+  assert.strictEqual(await page.textContent('#progText'), '1 / 5');
+  await page.evaluate(() => said.at(-1).onend());
+  assert.strictEqual(await page.textContent('#progText'), '2 / 5');
+
+  for (let i = 1; i < 5; i++) { await rightAnswer(page); await page.clock.runFor(1100); }
+  await page.waitForSelector('#s-results.active');
+  const difficult = posts.find(p => p.pathname === '/api/difficult').body;
+  assert.deepStrictEqual(difficult.succeeded.map(w => w.english), ['cat']);
+  assert.deepStrictEqual(errors, []);
+});
+
+test('English to Hebrew', { skip: !chromium && 'Playwright is not installed' }, async t => {
+  const { page, errors, posts } = await quizPage(t, 'en-he');
+  const shown = await page.evaluate(() => ({
+    question: document.getElementById('wordDisplay').textContent, english: quiz[idx].e,
+    options: [...document.querySelectorAll('.opt')].map(b => b.textContent),
+  }));
+  assert.strictEqual(shown.question, shown.english);
+  assert.strictEqual(new Set(shown.options).size, 4);
+  assert.ok(shown.options.every(o => /[\u0590-\u05FF]/.test(o)));
+  assert.strictEqual(await page.locator('.choice .say-btn').count(), 0);
+
+  await page.click('#sayWord');
+  assert.strictEqual(await page.evaluate(() => said.at(-1).text), shown.english);
+  await page.evaluate(() => said.at(-1).onend());
+
+  await playQuiz(page);
+  const difficult = posts.find(p => p.pathname === '/api/difficult').body;
+  assert.deepStrictEqual(difficult.succeeded, []);   // does not retire difficult words
+  assert.strictEqual(posts.find(p => p.pathname === '/api/results').body.score, 15);
+
+  // "Play again" keeps the direction
+  await page.click('#s-results .btn');
+  assert.strictEqual(await page.getAttribute('.dir-btn.sel', 'data-dir'), 'en-he');
+  assert.deepStrictEqual(errors, []);
+});
+
+test('the quiz in a browser without speech', { skip: !chromium && 'Playwright is not installed' }, async t => {
+  const { page, errors } = await quizPage(t, 'he-en', false);
+  assert.strictEqual(await page.locator('#s-quiz .say-btn:visible').count(), 0);
+  await playQuiz(page);
+  assert.deepStrictEqual(errors, []);
+});
