@@ -2,7 +2,9 @@
 const crypto = require('crypto');
 const sql = require('./_db');
 const { WORDS } = require('../words.js');
-const { SENTENCES } = require('../sentences.js');
+const { SENTENCES, sentenceLevel } = require('../sentences.js');
+
+const MAX_LEVEL = 5;
 
 /* ── SCHEMA ── */
 async function createSchema() {
@@ -61,11 +63,30 @@ async function createSchema() {
   await sql`CREATE UNIQUE INDEX IF NOT EXISTS difficult_words_user_english_idx
     ON difficult_words (LOWER(username), LOWER(english))`;
 
+  // Levels. Existing words get their starting level once, when the column is added.
+  await sql.begin(async tx => {
+    await tx`SELECT pg_advisory_xact_lock(7423001)`;
+    const [done] = await tx`SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'words' AND column_name = 'level'`;
+    if (done) return;
+    await tx`ALTER TABLE words ADD COLUMN level INT NOT NULL DEFAULT 1`;
+    for (const w of WORDS) await tx`UPDATE words SET level = ${w.l} WHERE LOWER(en) = LOWER(${w.e})`;
+  });
+  // A sentence without a level takes it from its words
+  await sql`ALTER TABLE sentences ADD COLUMN IF NOT EXISTS level INT`;
+  // *_since: only results after this one count towards the next level
+  await sql`ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS word_level INT NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS word_since INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS sentence_level INT NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS sentence_since INT NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE results ADD COLUMN IF NOT EXISTS level INT`;
+
   // Fill empty content tables. Items are only ever hidden, so this runs once.
   const [{ count: words }] = await sql`SELECT COUNT(*)::INT AS count FROM words`;
   if (!words) {
     for (const w of WORDS) {
-      await sql`INSERT INTO words (he, en) VALUES (${w.h}, ${w.e}) ON CONFLICT DO NOTHING`;
+      await sql`INSERT INTO words (he, en, level) VALUES (${w.h}, ${w.e}, ${w.l}) ON CONFLICT DO NOTHING`;
     }
   }
   const [{ count: sentences }] = await sql`SELECT COUNT(*)::INT AS count FROM sentences`;
@@ -81,6 +102,14 @@ let schema = null;
 function ensureSchema() {
   schema = schema || createSchema().catch(err => { schema = null; throw err; });
   return schema;
+}
+
+// Visible words and sentences, each with its level (l)
+async function content() {
+  const words = await sql`SELECT he AS h, en AS e, level AS l FROM words WHERE NOT hidden ORDER BY id`;
+  const rows = await sql`SELECT en, he, alt, level FROM sentences WHERE NOT hidden ORDER BY id`;
+  const sentences = rows.map(({ level, ...s }) => ({ ...s, l: level || sentenceLevel(s.en, words) }));
+  return { words, sentences };
 }
 
 /* ── REQUESTS ── */
@@ -152,5 +181,5 @@ const address = req => String(req.headers['x-forwarded-for'] || 'unknown').split
 
 module.exports = {
   sql, ensureSchema, handler, HttpError, hashPin, checkPin, same, makeToken, requireUser,
-  limitAttempts, clearAttempts, address,
+  limitAttempts, clearAttempts, address, content, MAX_LEVEL,
 };

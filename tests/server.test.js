@@ -36,6 +36,11 @@ test('admin, login and play', { skip: (!local && 'no local DATABASE_URL_TEST') |
   process.env.ADMIN_PASSWORD = 'test-password';
   const sql = require('../api/_db');
   await sql`DROP TABLE IF EXISTS users, words, sentences, attempts, results, difficult_words`;
+  // A words table from before levels, to check that it is upgraded
+  await sql`CREATE TABLE words (id SERIAL PRIMARY KEY, he VARCHAR(100) NOT NULL,
+    en VARCHAR(100) NOT NULL, hidden BOOLEAN NOT NULL DEFAULT FALSE)`;
+  const { WORDS } = require('../words.js');
+  for (const w of WORDS) await sql`INSERT INTO words (he, en) VALUES (${w.h}, ${w.e})`;
   const server = serve();
   await new Promise(ok => server.listen(0, ok));
   const base = `http://localhost:${server.address().port}`;
@@ -62,6 +67,7 @@ test('admin, login and play', { skip: (!local && 'no local DATABASE_URL_TEST') |
   // The built-in content is copied to the database
   const first = (await admin({ action: 'list' })).body;
   assert.ok(first.words.length > 50 && first.sentences.length > 30);
+  assert.deepStrictEqual(['cat', 'sister', 'homework'].map(e => first.words.find(w => w.en === e).level), [1, 2, 3]);
 
   // The admin page: add a user, a word and a sentence with hostile text refused
   const page = await browser.newPage();
@@ -134,6 +140,41 @@ test('admin, login and play', { skip: (!local && 'no local DATABASE_URL_TEST') |
   await admin({ action: 'setActive', id, active: false });
   assert.strictEqual((await login('9999')).status, 401);
   await admin({ action: 'setActive', id, active: true });
+
+  // Three good games at a level move the player up, separately for each game
+  const session = { authorization: `Bearer ${(await login('9999')).body.token}` };
+  const play = async (percentage, level, game = 'words') => (await call('/api/results',
+    { score: 1, maxScore: 1, percentage, wordCount: 5, game, level }, session)).body;
+  await admin({ action: 'setLevel', id, wordLevel: 1, sentenceLevel: 1 });
+  await sql`DELETE FROM results`;
+  assert.strictEqual((await play(100, 1)).promoted, false);
+  assert.strictEqual((await play(79, 1)).promoted, false);
+  assert.strictEqual((await play(80, 1)).promoted, false);
+  assert.strictEqual((await play(100, 1, 'sentences')).promoted, false);
+  assert.deepStrictEqual(await play(90, 1), { ok: true, level: 2, promoted: true });
+  assert.strictEqual((await play(100, 1)).level, 2);   // an old level no longer counts
+  const mine = (await call('/api/content', undefined, session)).body;
+  assert.deepStrictEqual(mine.levels, { words: 2, sentences: 1 });
+  assert.ok(mine.words.every(w => w.l) && mine.sentences.every(s => s.l));
+
+  // Never past the last level with words; the admin's choice restarts the count
+  await admin({ action: 'setLevel', id, wordLevel: 3, sentenceLevel: 1 });
+  for (let i = 0; i < 3; i++) assert.strictEqual((await play(100, 3)).level, 3);
+  assert.strictEqual((await admin({ action: 'setLevel', id, wordLevel: 9, sentenceLevel: 1 })).status, 400);
+  const top = (await call('/api/leaderboard')).body[0];
+  assert.deepStrictEqual([top.word_level, top.sentence_level], [3, 1]);
+
+  // Levels in the admin page
+  await page.reload();
+  await page.fill('#password', 'test-password');
+  await page.click('#loginBox button');
+  await page.locator('#list .row select').first().selectOption('2');
+  await page.waitForSelector('#message.good');
+  assert.strictEqual((await admin({ action: 'list' })).body.users[0].word_level, 2);
+  await page.click('.tabs [data-tab=words]');
+  await page.selectOption('#levelFilter', '3');
+  assert.strictEqual(await page.locator('#list .row').count(), 17);
+  assert.deepStrictEqual(errors, []);
 
   // Guessing is limited, even in parallel; a new code from the admin unlocks
   const guesses = await Promise.all(Array.from({ length: 12 }, () => login('1111')));

@@ -48,4 +48,16 @@ const SENTENCES = [
 const HELPER_WORDS = ['i','you','he','she','we','my','your','a','an','the','this','is','are',
   'have','has','in','on','at','to','for','very','can','what','every'];
 
-if (typeof module !== 'undefined') module.exports = { SENTENCES, HELPER_WORDS };
+// A sentence is as hard as its hardest vocabulary word. words: [{e, l}]
+function sentenceLevel(en, words) {
+  const levels = {};
+  words.forEach(w => w.e.toLowerCase().split(' ').forEach(t => {
+    levels[t] = Math.min(levels[t] || w.l || 1, w.l || 1);
+  }));
+  return Math.max(1, ...en.toLowerCase().replace(/[.,?!]/g, '').split(/\s+/)
+    .filter(t => !HELPER_WORDS.includes(t))
+    .map(t => [t, t.replace(/s$/, ''), t.replace(/es$/, ''), t.replace(/ies$/, 'y')]
+      .map(f => levels[f]).find(Boolean) || 1));
+}
+
+if (typeof module !== 'undefined') module.exports = { SENTENCES, HELPER_WORDS, sentenceLevel };

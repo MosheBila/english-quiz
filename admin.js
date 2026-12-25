@@ -23,6 +23,7 @@ async function api(body) {
 
 async function load() {
   data = await api({ action: 'list' });
+  fillLevels();
   render();
 }
 
@@ -47,6 +48,41 @@ function el(tag, text, className) {
   return e;
 }
 
+// A list of levels, with an optional first choice for "no level"
+function levelOptions(select, first, value) {
+  const options = Array.from({ length: data.maxLevel }, (_, i) => new Option(`רמה ${i + 1}`, i + 1));
+  if (first !== undefined) options.unshift(new Option(first, ''));
+  select.replaceChildren(...options);
+  select.value = value ?? options[0].value;
+}
+
+function fillLevels() {
+  levelOptions($('wordLevel'), undefined, $('wordLevel').value || 1);
+  levelOptions($('sentenceLevel'), 'רמה אוטומטית (לפי המילים)', $('sentenceLevel').value);
+  levelOptions($('levelFilter'), 'כל הרמות', $('levelFilter').value);
+}
+
+function userRow(u) {
+  const r = row(u.username, u.active ? '' : 'מושבת', !u.active, [
+    ['קוד חדש', () => {
+      const pin = prompt(`קוד חדש בן 4 ספרות עבור ${u.username}`);
+      if (pin) run({ action: 'resetPin', id: u.id, pin }, 'הקוד הוחלף');
+    }],
+    [u.active ? 'השבת' : 'הפעל', () => run({ action: 'setActive', id: u.id, active: !u.active })],
+  ]);
+  const selects = [['🔤', u.word_level], ['🧩', u.sentence_level]].map(([icon, value]) => {
+    const label = el('label', icon + ' ');
+    const select = el('select');
+    levelOptions(select, undefined, value);
+    select.onchange = () => run({ action: 'setLevel', id: u.id,
+      wordLevel: selects[0].value, sentenceLevel: selects[1].value }, 'הרמה עודכנה');
+    label.appendChild(select);
+    r.insertBefore(label, r.children[r.children.length - 2]);
+    return select;
+  });
+  return r;
+}
+
 function row(title, sub, off, buttons) {
   const r = el('div', undefined, off ? 'row off' : 'row');
   const text = el('div', title, 'text');
@@ -64,21 +100,20 @@ function row(title, sub, off, buttons) {
 function render() {
   const list = $('list');
   list.replaceChildren();
+  $('levelFilter').hidden = tab === 'users';
   if (tab === 'users') {
-    data.users.forEach(u => list.appendChild(row(u.username, u.active ? '' : 'מושבת', !u.active, [
-      ['קוד חדש', () => {
-        const pin = prompt(`קוד חדש בן 4 ספרות עבור ${u.username}`);
-        if (pin) run({ action: 'resetPin', id: u.id, pin }, 'הקוד הוחלף');
-      }],
-      [u.active ? 'השבת' : 'הפעל', () => run({ action: 'setActive', id: u.id, active: !u.active })],
-    ])));
+    data.users.forEach(u => list.appendChild(userRow(u)));
   } else {
     const kind = tab === 'words' ? 'word' : 'sentence';
     // Words in ABC order of the English; sentences stay newest first
     const items = tab === 'words'
       ? [...data.words].sort((a, b) => a.en.localeCompare(b.en, 'en', { sensitivity: 'base' }))
       : data.sentences;
-    items.forEach(item => list.appendChild(row(item.en, item.he, item.hidden, [
+    const levelOf = item => (kind === 'word' ? item.level : item.l);
+    const wanted = Number($('levelFilter').value);
+    items.filter(item => !wanted || levelOf(item) === wanted)
+      .forEach(item => list.appendChild(row(item.en,
+        `${item.he} · רמה ${levelOf(item)}${kind === 'sentence' && !item.level ? ' (אוטומטי)' : ''}`, item.hidden, [
       ['ערוך', () => edit(item)],
       [item.hidden ? 'הצג' : 'הסתר', () => run({ action: 'setHidden', kind, id: item.id, hidden: !item.hidden })],
     ])));
@@ -90,6 +125,8 @@ function clearForms() {
   editing = 0;
   document.querySelectorAll('#panel input, #panel textarea').forEach(i => { i.value = ''; });
   $('warning').textContent = '';
+  $('wordLevel').value = 1;
+  $('sentenceLevel').value = '';
 }
 
 function edit(item) {
@@ -98,9 +135,11 @@ function edit(item) {
   if (tab === 'words') {
     $('wordHe').value = item.he;
     $('wordEn').value = item.en;
+    $('wordLevel').value = item.level;
   } else {
     $('sentenceEn').value = item.en;
     $('sentenceHe').value = item.he;
+    $('sentenceLevel').value = item.level || '';
     $('sentenceAlt').value = (item.alt || []).join('\n');
     checkWords();
   }
@@ -143,6 +182,7 @@ document.querySelectorAll('.tabs button').forEach(b => {
 
 document.querySelectorAll('.cancel').forEach(b => { b.onclick = clearForms; });
 $('sentenceEn').oninput = checkWords;
+$('levelFilter').onchange = render;
 $('listen').onclick = () => say($('sentenceEn').value);
 
 $('userForm').onsubmit = async e => {
@@ -151,10 +191,12 @@ $('userForm').onsubmit = async e => {
 };
 $('wordForm').onsubmit = async e => {
   e.preventDefault();
-  if (await run({ action: 'saveWord', id: editing, he: $('wordHe').value, en: $('wordEn').value })) clearForms();
+  if (await run({ action: 'saveWord', id: editing, he: $('wordHe').value, en: $('wordEn').value,
+    level: $('wordLevel').value })) clearForms();
 };
 $('sentenceForm').onsubmit = async e => {
   e.preventDefault();
   const alt = $('sentenceAlt').value.split('\n');
-  if (await run({ action: 'saveSentence', id: editing, en: $('sentenceEn').value, he: $('sentenceHe').value, alt })) clearForms();
+  if (await run({ action: 'saveSentence', id: editing, en: $('sentenceEn').value, he: $('sentenceHe').value, alt,
+    level: $('sentenceLevel').value })) clearForms();
 };

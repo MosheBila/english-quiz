@@ -1,6 +1,6 @@
 /* "Order the sentence" game. Uses show(), shuffle(), spawnStars() and playerName from index.html. */
 const sg = {
-  count: null, list: [], idx: 0, score: 0, tries: 0,
+  count: null, level: 1, list: [], idx: 0, score: 0, tries: 0,
   tiles: [],    // shuffled words: [{id, text}]
   placed: [],   // tile ids, in the order the player chose them
   done: false,  // the current sentence is finished
@@ -32,7 +32,8 @@ function sgPick(n, button) {
 
 function sgStart() {
   if (!sg.count) return;
-  sg.list = shuffle([...SENTENCES]).slice(0, sg.count);
+  sg.level = levels.sentences;
+  sg.list = levelMix(upToLevel(SENTENCES, sg.level, 1), sg.level, sg.count);
   sg.idx = 0;
   sg.score = 0;
   sgEl('sgAudio').hidden = !canSpeak();
@@ -178,17 +179,19 @@ function sgResults() {
 async function sgSave(maxScore, percentage) {
   const message = sgEl('sgSaving');
   message.textContent = '💾 שומר תוצאות...';
+  sgEl('sgLevelUp').textContent = '';
   try {
     const res = await apiFetch('/api/results', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         username: playerName, score: sg.score, maxScore, percentage,
-        wordCount: sg.list.length, game: 'sentences',
+        wordCount: sg.list.length, game: 'sentences', level: sg.level,
       }),
     });
     if (!res.ok) throw new Error(res.status);
     message.textContent = '✅ התוצאה נשמרה';
+    await levelUp(await res.json(), 'sgLevelUp');
   } catch {
     message.textContent = '⚠️ לא ניתן לשמור את התוצאה';
   }

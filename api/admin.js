@@ -1,5 +1,6 @@
 const lib = require('./_lib');
 const { sql, HttpError } = lib;
+const { sentenceLevel } = require('../sentences.js');
 
 async function requireAdmin(req) {
   const password = process.env.ADMIN_PASSWORD;
@@ -21,6 +22,12 @@ const ENGLISH_SENTENCE = /^[A-Za-z][A-Za-z' .,?!]{2,199}$/;
 // The same words, in any order: what an alternative answer must be
 const bag = s => s.toLowerCase().replace(/[.,?!]/g, '').split(' ').filter(Boolean).sort().join(' ');
 
+function cleanLevel(v) {
+  const level = Number(v);
+  need(Number.isInteger(level) && level >= 1 && level <= lib.MAX_LEVEL, `The level must be 1-${lib.MAX_LEVEL}`);
+  return level;
+}
+
 function cleanPin(v) {
   const pin = String(v ?? '');
   need(/^\d{4}$/.test(pin), 'The code must be 4 digits');
@@ -37,11 +44,28 @@ async function unique(query) {
 
 const actions = {
   async list() {
+    const words = await sql`SELECT id, he, en, hidden, level FROM words ORDER BY id DESC`;
+    const taught = words.filter(w => !w.hidden).map(w => ({ e: w.en, l: w.level }));
+    const sentences = await sql`SELECT id, en, he, alt, hidden, level FROM sentences ORDER BY id DESC`;
     return {
-      users: await sql`SELECT id, username, active FROM users ORDER BY LOWER(username)`,
-      words: await sql`SELECT id, he, en, hidden FROM words ORDER BY id DESC`,
-      sentences: await sql`SELECT id, en, he, alt, hidden FROM sentences ORDER BY id DESC`,
+      maxLevel: lib.MAX_LEVEL,
+      users: await sql`SELECT id, username, active, word_level, sentence_level
+        FROM users ORDER BY LOWER(username)`,
+      words,
+      // level is the one chosen here (or null), l is the one in effect
+      sentences: sentences.map(s => ({ ...s, l: s.level || sentenceLevel(s.en, taught) })),
     };
+  },
+
+  // Changing a level restarts the count towards the next one
+  async setLevel(body) {
+    const words = cleanLevel(body.wordLevel), sentences = cleanLevel(body.sentenceLevel);
+    const [{ last }] = await sql`SELECT COALESCE(MAX(id), 0)::INT AS last FROM results`;
+    await sql`UPDATE users SET
+      word_since = CASE WHEN word_level = ${words} THEN word_since ELSE ${last} END,
+      sentence_since = CASE WHEN sentence_level = ${sentences} THEN sentence_since ELSE ${last} END,
+      word_level = ${words}, sentence_level = ${sentences}
+      WHERE id = ${Number(body.id) || 0}`;
   },
 
   async addUser(body) {
@@ -68,10 +92,11 @@ const actions = {
     const he = clean(body.he), en = clean(body.en), id = Number(body.id) || 0;
     need(HEBREW.test(he) && he.length <= 100, 'Write the word in Hebrew');
     need(ENGLISH_WORD.test(en), 'Write the word in English letters');
+    const level = cleanLevel(body.level ?? 1);
     if (id) {
-      await unique(sql`UPDATE words SET he = ${he}, en = ${en} WHERE id = ${id}`);
+      await unique(sql`UPDATE words SET he = ${he}, en = ${en}, level = ${level} WHERE id = ${id}`);
     } else {
-      await unique(sql`INSERT INTO words (he, en) VALUES (${he}, ${en})`);
+      await unique(sql`INSERT INTO words (he, en, level) VALUES (${he}, ${en}, ${level})`);
     }
   },
 
@@ -84,10 +109,13 @@ const actions = {
     need(new Set(bag(en).split(' ')).size > 1, 'The words must not all be the same');
     need(alt.every(a => ENGLISH_SENTENCE.test(a) && bag(a) === bag(en)),
       'Another word order must use exactly the same words');
+    const level = body.level ? cleanLevel(body.level) : null;   // null: by its words
     if (id) {
-      await unique(sql`UPDATE sentences SET en = ${en}, he = ${he}, alt = ${sql.json(alt)} WHERE id = ${id}`);
+      await unique(sql`UPDATE sentences SET en = ${en}, he = ${he}, alt = ${sql.json(alt)}, level = ${level}
+        WHERE id = ${id}`);
     } else {
-      await unique(sql`INSERT INTO sentences (en, he, alt) VALUES (${en}, ${he}, ${sql.json(alt)})`);
+      await unique(sql`INSERT INTO sentences (en, he, alt, level)
+        VALUES (${en}, ${he}, ${sql.json(alt)}, ${level})`);
     }
   },
 

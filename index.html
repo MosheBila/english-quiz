@@ -331,6 +331,7 @@ body {
 .lb-row .lb-pct { color: #7c3aed; font-size: 1.1em; }
 .lb-row .lb-games { color: #9ca3af; font-size: .82em; }
 .saving-msg { color: #9ca3af; font-size: .9em; margin-top: 8px; }
+.level-up { color: #047857; font-size: 1.4em; font-weight: 900; margin: 8px 0; }
 
 /* ── NAME SCREEN ── */
 .name-input-wrap { position: relative; margin: 20px 0; }
@@ -414,10 +415,10 @@ body {
   <div class="app-title" style="font-size:2em">מה נשחק היום?</div>
   <div class="app-sub" id="welcomeSub"></div>
   <button class="game-card card-words" id="cardWords" onclick="goSetup()">
-    <span class="icon">🔤</span><span><b>חידון מילים</b>בחר את התרגום הנכון</span>
+    <span class="icon">🔤</span><span><b>חידון מילים</b>בחר את התרגום הנכון · <span id="wordLevel">רמה 1</span></span>
   </button>
   <button class="game-card card-sentences" id="cardSentences" onclick="goSentenceSetup()">
-    <span class="icon">🧩</span><span><b>סדר את המשפט</b>שמע וסדר את המילים</span>
+    <span class="icon">🧩</span><span><b>סדר את המשפט</b>שמע וסדר את המילים · <span id="sentenceLevelText">רמה 1</span></span>
   </button>
   <button class="lb-btn" onclick="showLeaderboard()">🏅 טבלת מובילים</button>
 </div>
@@ -491,6 +492,7 @@ body {
   <div class="pct-score" id="sgPct"></div>
   <div class="pts-label" id="sgPoints"></div>
   <div class="saving-msg" id="sgSaving"></div>
+  <div class="level-up" id="sgLevelUp"></div>
   <button class="btn" onclick="goSentenceSetup()">שחק שוב! 🔄</button>
   <button class="back-btn" onclick="sgMenu()">🔀 החלף משחק</button>
 </div>
@@ -527,6 +529,7 @@ body {
   <div class="pts-label" id="ptsLabel"></div>
   <div class="grade-msg" id="gradeMsg"></div>
   <div class="saving-msg" id="savingMsg">💾 שומר תוצאות...</div>
+  <div class="level-up" id="levelUp"></div>
   <div id="historyPanel"></div>
   <br>
   <button class="btn" onclick="restart()">שחק שוב! 🔄</button>
@@ -546,6 +549,8 @@ const apiFetch = (url, options = {}) =>
 
 // Text from the server is shown as text, never as HTML
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+let levels = { words: 1, sentences: 1 };   // the player's levels
+let playedLevel = 1;                       // the level of the current quiz
 let chosen = null, quiz = [], idx = 0, score = 0, maxScore = 0, tries = 0, answered = false;
 let difficultWords = [];   // [{hebrew, english, success_streak}] from DB
 let difficultSet  = new Set();
@@ -590,10 +595,41 @@ async function loadContent() {
   try {
     const r = await apiFetch('/api/content');
     if (!r.ok) return;
-    const { words, sentences } = await r.json();
+    const { words, sentences, levels: mine } = await r.json();
     if (words?.length >= 4) WORDS.splice(0, WORDS.length, ...words);
     if (sentences?.length) SENTENCES.splice(0, SENTENCES.length, ...sentences);
+    if (mine) levels = mine;
   } catch {}
+}
+
+function showLevels() {
+  document.getElementById('wordLevel').textContent = `רמה ${levels.words}`;
+  document.getElementById('sentenceLevelText').textContent = `רמה ${levels.sentences}`;
+}
+
+/* ── LEVELS ── */
+// Everything up to the level. All of it if that would be too little to play.
+function upToLevel(items, level, min) {
+  const pool = items.filter(i => (i.l || 1) <= level);
+  return pool.length >= min ? pool : [...items];
+}
+
+// About 70% from the player's level and the rest review, filling in from either side
+function levelMix(pool, level, count) {
+  const current = shuffle(pool.filter(i => (i.l || 1) >= level));
+  const lower   = shuffle(pool.filter(i => (i.l || 1) < level));
+  const review  = Math.min(lower.length, Math.max(count - current.length, Math.round(count * 0.3)));
+  return shuffle([...current.slice(0, count - review), ...lower.slice(0, review)]);
+}
+
+const wordPool = () => upToLevel(WORDS, levels.words, 4);
+
+// Called with the server's answer to a saved result
+async function levelUp(answer, elementId) {
+  if (!answer?.promoted) return;
+  await loadContent();
+  showLevels();
+  document.getElementById(elementId).textContent = `🎉 עלית לרמה ${answer.level}!`;
 }
 
 async function submitName() {
@@ -624,7 +660,10 @@ async function submitName() {
     btn.disabled = false;
     return;
   }
+  levels = { words: 1, sentences: 1 };
   await loadContent();
+  SENTENCES.forEach(s => { s.l = s.l || sentenceLevel(s.en, WORDS); });   // if the server sent none
+  showLevels();
   document.getElementById('pinInput').value = '';
   document.getElementById('welcomeSub').textContent = `!Hello ${playerName} 👋`;
   show('s-welcome');
@@ -639,7 +678,7 @@ function goSetup() {
   const grid = document.getElementById('numGrid');
   grid.innerHTML = '';
   [5,10,15,20,25,30].forEach(n => {
-    if (n > WORDS.length) return;
+    if (n > wordPool().length) return;
     const b = document.createElement('button');
     b.className = 'num-btn';
     b.textContent = n;
@@ -663,7 +702,9 @@ function pickDirection(d) {
 /* ── QUIZ ── */
 async function startQuiz() {
   if (chosen === null) return;
-  const cnt = chosen === 'all' ? WORDS.length : chosen;
+  const pool = wordPool();
+  const cnt = chosen === 'all' ? pool.length : chosen;
+  playedLevel = levels.words;
 
   // Fetch difficult words, build quiz with 25% from difficult list
   try {
@@ -671,7 +712,7 @@ async function startQuiz() {
     difficultWords = r.ok ? await r.json() : [];
     // Skip words that were hidden since, and use the current translation
     difficultWords = difficultWords.flatMap(d => {
-      const w = WORDS.find(w => w.e.toLowerCase() === d.english.toLowerCase());
+      const w = pool.find(w => w.e.toLowerCase() === d.english.toLowerCase());
       return w ? [{ ...d, english: w.e, hebrew: w.h }] : [];
     });
   } catch { difficultWords = []; }
@@ -687,15 +728,15 @@ async function startQuiz() {
   const difficultPick = shuffle([...difficultWords]).slice(0, difficultSlots)
     .map(w => ({ h: w.hebrew, e: w.english, diff: true }));
 
-  const regularPool = WORDS.filter(w => !difficultSet.has(w.e.toLowerCase()));
-  const regularPick = shuffle([...regularPool]).slice(0, regularSlots)
+  const regularPool = pool.filter(w => !difficultSet.has(w.e.toLowerCase()));
+  const regularPick = levelMix(regularPool, playedLevel, regularSlots)
     .map(w => ({ ...w, diff: false }));
 
   quiz     = shuffle([...difficultPick, ...regularPick]);
   wordPerf = [];
   idx      = 0; score = 0; maxScore = 0;
 
-  document.getElementById('playerNamePill').textContent = '👤 ' + playerName;
+  document.getElementById('playerNamePill').textContent = `👤 ${playerName} · רמה ${playedLevel}`;
   show('s-quiz');
   loadWord();
 }
@@ -748,7 +789,7 @@ function loadWord() {
 }
 
 function genOpts(word) {
-  const pool = shuffle(WORDS.filter(w => w.e !== word.e && w.h !== word.h));
+  const pool = shuffle(wordPool().filter(w => w.e !== word.e && w.h !== word.h));
   return shuffle([word, ...pool.slice(0,3)]);
 }
 
@@ -834,6 +875,7 @@ async function showResults() {
   // Save results + update difficult words
   document.getElementById('savingMsg').textContent = '💾 שומר תוצאות...';
   document.getElementById('historyPanel').innerHTML = '';
+  document.getElementById('levelUp').textContent = '';
 
   const failed    = wordPerf.filter(p => !p.succeeded).map(p => ({ hebrew: p.hebrew, english: p.english }));
   // Recognising is easier than recalling, so only he-en successes retire a difficult word
@@ -844,7 +886,7 @@ async function showResults() {
       apiFetch('/api/results', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: playerName, score, maxScore, percentage: pct, wordCount: quiz.length })
+        body: JSON.stringify({ username: playerName, score, maxScore, percentage: pct, wordCount: quiz.length, level: playedLevel })
       }),
       apiFetch('/api/difficult', {
         method: 'POST',
@@ -855,6 +897,7 @@ async function showResults() {
 
     // Load history
     if (saved.some(r => !r.ok)) throw new Error('not saved');
+    await levelUp(await saved[0].json(), 'levelUp');
     const hRes  = await apiFetch('/api/results');
     const hist  = hRes.ok ? await hRes.json() : [];
 
@@ -915,7 +958,7 @@ async function showLeaderboard() {
       `<div class="lb-row">
         <span class="rank">${medals[i] || (i+1)+'.'}</span>
         <span class="uname">${esc(r.username)}</span>
-        <span class="lb-games">${r.games} משחקים</span>
+        <span class="lb-games">${r.word_level ? `רמה 🔤${+r.word_level} 🧩${+r.sentence_level} · ` : ''}${r.games} משחקים</span>
         <span class="lb-pct">${r.avg_pct}%</span>
       </div>`
     ).join('');

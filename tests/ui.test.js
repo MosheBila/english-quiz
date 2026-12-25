@@ -156,7 +156,7 @@ test('the sentence game', { skip: !chromium && 'Playwright is not installed' }, 
   // The result is saved once
   await page.waitForFunction(() => document.getElementById('sgSaving').textContent.startsWith('✅'));
   assert.deepStrictEqual(saved, [{
-    username: 'Dan', score: 10, maxScore: 15, percentage: 67, wordCount: 5, game: 'sentences',
+    username: 'Dan', score: 10, maxScore: 15, percentage: 67, wordCount: 5, game: 'sentences', level: 1,
   }]);
 
   // Leaving in the middle cancels the pending advance
